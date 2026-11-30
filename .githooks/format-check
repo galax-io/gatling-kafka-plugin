@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# format-check — refuses staged files that are not formatted, by stack:
+# format-check — refuses staged files not formatted for this repository's stacks: scala, sh
 #   shell  shfmt -i 2 -ci        python  ruff format        go  gofmt
-#   terraform  tofu fmt          astro  biome format       typescript/javascript  oxfmt (node_modules or PATH)
 #   scala  scalafmt (sbt scalafmtCheckAll, every build with a .scalafmt.conf) — staged commits only; CI's scalafmt job covers --all
 # It checks the staged content, not the working copy. `--all` checks every tracked file (CI runs it so).
 # The Spec Kit kit and the copier template are generated elsewhere and never judged here.
@@ -40,8 +39,6 @@ formatted() {
     shell) shfmt -i 2 -ci "$tmp" | cmp -s - "$tmp" || rc=1 ;;
     python) ruff format --check --quiet "$tmp" || rc=1 ;;
     go) [ -z "$(gofmt -l "$tmp")" ] || rc=1 ;;
-    terraform) tofu fmt -check -no-color "$tmp" >/dev/null 2>&1 || rc=1 ;;
-    astro) biome format --stdin-file-path="$f" <"$tmp" | cmp -s - "$tmp" || rc=1 ;;
     script) "$(oxfmt_cmd)" --check "$tmp" >/dev/null 2>&1 || rc=1 ;;
   esac
   rm -f "$tmp"
@@ -53,11 +50,6 @@ while IFS= read -r f; do
   [ -n "$f" ] || continue
   case "$f" in
     *.sh) need shfmt "brew install shfmt"; formatted "$f" shell || unformatted+=("$f") ;;
-    *.py) need ruff "brew install ruff"; formatted "$f" python || unformatted+=("$f") ;;
-    *.go) need gofmt "install Go"; formatted "$f" go || unformatted+=("$f") ;;
-    *.tf) need tofu "install OpenTofu"; formatted "$f" terraform || unformatted+=("$f") ;;
-    *.astro) need biome "brew install biome"; formatted "$f" astro || unformatted+=("$f") ;;
-    *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) oxfmt_cmd >/dev/null || { echo "format-check: oxfmt is not installed (bun install)" >&2; exit 1; }; formatted "$f" script || unformatted+=("$f") ;;
   esac
 done <<<"$files"
 
@@ -70,6 +62,16 @@ if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.(scala|sbt)$'
     [ -f "$d/build.sbt" ] || continue
     if ! (cd "$d" && sbt -batch scalafmtCheckAll scalafmtSbtCheck >/dev/null 2>&1); then unformatted+=("$d (scalafmt)"); fi
   done
+fi
+
+# Java and Kotlin examples: spotless (google-java-format, ktlint) and checkstyle for the Java example,
+# through their own builds, when a commit stages Java or Kotlin files.
+if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.java$'; then
+  need mvn "install Maven"
+  (cd examples/java && mvn -q -B spotless:check checkstyle:check >/dev/null 2>&1) || unformatted+=("examples/java (spotless/checkstyle)")
+fi
+if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.kts?$'; then
+  (cd examples/kotlin && ./gradlew -q spotlessCheck >/dev/null 2>&1) || unformatted+=("examples/kotlin (spotless)")
 fi
 
 if [ "${#unformatted[@]}" -gt 0 ]; then
