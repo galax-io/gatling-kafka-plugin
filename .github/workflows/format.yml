@@ -35,7 +35,8 @@ jobs:
 
       - name: Check every tracked file is formatted
         run: |
-          export PATH="$(go env GOPATH)/bin:$PATH"
+          gopath="$(go env GOPATH)"
+          export PATH="$gopath/bin:$PATH"
           uv tool install ruff==0.17.6
           export PATH="$HOME/.local/bin:$PATH"
           bash .githooks/format-check --all
