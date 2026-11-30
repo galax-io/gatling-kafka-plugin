@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# format-check — refuses staged files that are not formatted, by stack:
+# format-check — refuses staged files not formatted for this repository's stacks: scala, sh
 #   shell  shfmt -i 2 -ci        python  ruff format        go  gofmt
 #   terraform  tofu fmt          astro  biome format       typescript/javascript  oxfmt (node_modules or PATH)
 #   scala  scalafmt (sbt scalafmtCheckAll, every build with a .scalafmt.conf) — staged commits only; CI's scalafmt job covers --all
@@ -53,11 +53,6 @@ while IFS= read -r f; do
   [ -n "$f" ] || continue
   case "$f" in
     *.sh) need shfmt "brew install shfmt"; formatted "$f" shell || unformatted+=("$f") ;;
-    *.py) need ruff "brew install ruff"; formatted "$f" python || unformatted+=("$f") ;;
-    *.go) need gofmt "install Go"; formatted "$f" go || unformatted+=("$f") ;;
-    *.tf) need tofu "install OpenTofu"; formatted "$f" terraform || unformatted+=("$f") ;;
-    *.astro) need biome "brew install biome"; formatted "$f" astro || unformatted+=("$f") ;;
-    *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) oxfmt_cmd >/dev/null || { echo "format-check: oxfmt is not installed (bun install)" >&2; exit 1; }; formatted "$f" script || unformatted+=("$f") ;;
   esac
 done <<<"$files"
 
