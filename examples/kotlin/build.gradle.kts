@@ -15,6 +15,7 @@
 plugins {
     kotlin("jvm") version "2.0.21"
     id("io.gatling.gradle") version "3.13.5.4"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 repositories {
@@ -24,6 +25,13 @@ repositories {
     // why the plugin declares them `provided` and a consumer adds them. Skip this repository entirely
     // if you do not use Schema Registry.
     maven("https://packages.confluent.io/maven/")
+}
+
+spotless {
+    kotlin {
+        ktlint("1.8.0")
+        target("src/**/*.kt", "*.kts")
+    }
 }
 
 kotlin {
