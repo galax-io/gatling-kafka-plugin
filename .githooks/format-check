@@ -67,6 +67,16 @@ if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.(scala|sbt)$'
   done
 fi
 
+# Java and Kotlin examples: spotless (google-java-format, ktlint) and checkstyle for the Java example,
+# through their own builds, when a commit stages Java or Kotlin files.
+if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.java$'; then
+  need mvn "install Maven"
+  (cd examples/java && mvn -q -B spotless:check checkstyle:check >/dev/null 2>&1) || unformatted+=("examples/java (spotless/checkstyle)")
+fi
+if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.kts?$'; then
+  (cd examples/kotlin && ./gradlew -q spotlessCheck >/dev/null 2>&1) || unformatted+=("examples/kotlin (spotless)")
+fi
+
 if [ "${#unformatted[@]}" -gt 0 ]; then
   echo "format-check: these files are not formatted:" >&2
   printf '  %s\n' "${unformatted[@]}" >&2
