@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# format-check — refuses staged shell and Python files that are not formatted: shfmt -i 2 -ci, ruff format.
+# format-check — refuses staged files that are not formatted, by stack:
+#   shell  shfmt -i 2 -ci        python  ruff format        go  gofmt
+#   terraform  tofu fmt          astro  biome format       typescript/javascript  oxfmt (node_modules or PATH)
+#   scala  scalafmt (sbt scalafmtCheckAll, every build with a .scalafmt.conf) — staged commits only; CI's scalafmt job covers --all
 # It checks the staged content, not the working copy. `--all` checks every tracked file (CI runs it so).
-# The Spec Kit kit and the paths listed in FORMAT_CHECK_EXCLUDE are generated elsewhere and never judged here.
+# The Spec Kit kit and the copier template are generated elsewhere and never judged here.
 
 set -euo pipefail
 
@@ -19,24 +22,59 @@ else
 fi
 files=$(printf '%s\n' "$files" | grep -vE "$exclude" || true)
 
+oxfmt_cmd() {
+  if [ -x node_modules/.bin/oxfmt ]; then echo node_modules/.bin/oxfmt; else command -v oxfmt; fi
+}
+
+need() { command -v "$1" >/dev/null || { echo "format-check: $1 is not installed ($2)" >&2; exit 1; }; }
+
+# formatted <file> <kind>: 0 when the content of <file> is already formatted for <kind>.
+# The content goes through a temporary file next to the repository's own config, so the
+# tool reads the same settings the repository uses.
+formatted() {
+  local f=$1 kind=$2 tmp ext rc=0
+  ext=".${f##*.}"
+  tmp="$(pwd)/.format-check-$$$ext"
+  content "$f" >"$tmp"
+  case "$kind" in
+    shell) shfmt -i 2 -ci "$tmp" | cmp -s - "$tmp" || rc=1 ;;
+    python) ruff format --check --quiet "$tmp" || rc=1 ;;
+    go) [ -z "$(gofmt -l "$tmp")" ] || rc=1 ;;
+    terraform) tofu fmt -check -no-color "$tmp" >/dev/null 2>&1 || rc=1 ;;
+    astro) biome format --stdin-file-path="$f" <"$tmp" | cmp -s - "$tmp" || rc=1 ;;
+    script) "$(oxfmt_cmd)" --check "$tmp" >/dev/null 2>&1 || rc=1 ;;
+  esac
+  rm -f "$tmp"
+  return $rc
+}
+
 unformatted=()
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   case "$f" in
-    *.sh)
-      command -v shfmt >/dev/null || { echo "format-check: shfmt is not installed (brew install shfmt)" >&2; exit 1; }
-      if ! content "$f" | shfmt -i 2 -ci | cmp -s - <(content "$f"); then unformatted+=("$f"); fi
-      ;;
-    *.py)
-      command -v ruff >/dev/null || { echo "format-check: ruff is not installed (brew install ruff)" >&2; exit 1; }
-      if ! content "$f" | ruff format --check --quiet --stdin-filename "$f" -; then unformatted+=("$f"); fi
-      ;;
+    *.sh) need shfmt "brew install shfmt"; formatted "$f" shell || unformatted+=("$f") ;;
+    *.py) need ruff "brew install ruff"; formatted "$f" python || unformatted+=("$f") ;;
+    *.go) need gofmt "install Go"; formatted "$f" go || unformatted+=("$f") ;;
+    *.tf) need tofu "install OpenTofu"; formatted "$f" terraform || unformatted+=("$f") ;;
+    *.astro) need biome "brew install biome"; formatted "$f" astro || unformatted+=("$f") ;;
+    *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) oxfmt_cmd >/dev/null || { echo "format-check: oxfmt is not installed (bun install)" >&2; exit 1; }; formatted "$f" script || unformatted+=("$f") ;;
   esac
 done <<<"$files"
+
+# Scala: scalafmt through sbt, once per build with a .scalafmt.conf, when a commit stages Scala or sbt files.
+# --all skips it: the Scala repositories' CI already runs scalafmt on every pull request.
+if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.(scala|sbt)$'; then
+  need sbt "install sbt"
+  for d in $(git ls-files '*.scalafmt.conf' | xargs -n1 dirname | sort -u); do
+    case "$d" in *"/files"|files) continue ;; esac
+    [ -f "$d/build.sbt" ] || continue
+    if ! (cd "$d" && sbt -batch scalafmtCheckAll scalafmtSbtCheck >/dev/null 2>&1); then unformatted+=("$d (scalafmt)"); fi
+  done
+fi
 
 if [ "${#unformatted[@]}" -gt 0 ]; then
   echo "format-check: these files are not formatted:" >&2
   printf '  %s\n' "${unformatted[@]}" >&2
-  echo "fix them: shfmt -i 2 -ci -w <file>   |   ruff format <file>   then stage again" >&2
+  echo "format them with the tool for their stack, then stage again" >&2
   exit 1
 fi
