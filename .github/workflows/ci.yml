@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: ['**']
   push:
-    branches: ['**']
+    branches: ['main', 'release/**']
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,7 @@ jobs:
   test:
     name: Lint, Compile & Test
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     services:
       zookeeper:
         image: wurstmeister/zookeeper
@@ -75,26 +76,26 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Setup Java (Temurin 17) with sbt cache
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
           cache: sbt
 
-      - uses: sbt/setup-sbt@v1
+      - uses: sbt/setup-sbt@20cf087132cf939c160f0e53f87ba33634003e3e # v1.5.16
         with:
           disk-cache: false # FR-007: never restore the sbt 2 task cache
 
       - name: Cache Coursier
-        uses: coursier/cache-action@v9
+        uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
 
       - name: Cache Ivy/SBT
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.ivy2/cache
@@ -111,7 +112,7 @@ jobs:
       # commit. The publish step runs first and overwrites it today, so the risk is ordering rather than
       # presence — excluding it keeps the guarantee even if the steps are ever reordered.
       - name: Cache Maven
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.m2/repository
@@ -120,7 +121,7 @@ jobs:
           restore-keys: maven-${{ runner.os }}-
 
       - name: Cache Gradle
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -198,7 +199,7 @@ jobs:
         working-directory: examples/kotlin
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         continue-on-error: true
         with:
           fail_ci_if_error: false
