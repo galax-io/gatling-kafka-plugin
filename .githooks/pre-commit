@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash "$(git rev-parse --show-toplevel)/.githooks/format-check" || exit 1
 #
 # pre-commit — format Scala + sbt sources with scalafmt and re-stage the files
 # this commit touches, so the recorded snapshot is scalafmt-clean.

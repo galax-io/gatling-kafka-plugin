@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# format-check — refuses staged shell and Python files that are not formatted: shfmt -i 2 -ci, ruff format.
+# It checks the staged content, not the working copy. `--all` checks every tracked file (CI runs it so).
+# The Spec Kit kit and the paths listed in FORMAT_CHECK_EXCLUDE are generated elsewhere and never judged here.
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+exclude='^(\.specify/|\.claude/skills/|\.agents/skills/)'
+[ -n "${FORMAT_CHECK_EXCLUDE:-}" ] && exclude="$exclude|$FORMAT_CHECK_EXCLUDE"
+
+if [ "${1:-}" = "--all" ]; then
+  files=$(git ls-files)
+  content() { cat -- "$1"; }
+else
+  files=$(git diff --cached --name-only --diff-filter=ACM)
+  content() { git show ":$1"; }
+fi
+files=$(printf '%s\n' "$files" | grep -vE "$exclude" || true)
+
+unformatted=()
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  case "$f" in
+    *.sh)
+      command -v shfmt >/dev/null || { echo "format-check: shfmt is not installed (brew install shfmt)" >&2; exit 1; }
+      if ! content "$f" | shfmt -i 2 -ci | cmp -s - <(content "$f"); then unformatted+=("$f"); fi
+      ;;
+    *.py)
+      command -v ruff >/dev/null || { echo "format-check: ruff is not installed (brew install ruff)" >&2; exit 1; }
+      if ! content "$f" | ruff format --check --quiet --stdin-filename "$f" -; then unformatted+=("$f"); fi
+      ;;
+  esac
+done <<<"$files"
+
+if [ "${#unformatted[@]}" -gt 0 ]; then
+  echo "format-check: these files are not formatted:" >&2
+  printf '  %s\n' "${unformatted[@]}" >&2
+  echo "fix them: shfmt -i 2 -ci -w <file>   |   ruff format <file>   then stage again" >&2
+  exit 1
+fi
