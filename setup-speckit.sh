@@ -16,7 +16,9 @@
 set -euo pipefail
 
 command -v specify >/dev/null 2>&1 || {
-  echo "error: 'specify' CLI not found on PATH. Install spec-kit first." >&2; exit 2; }
+  echo "error: 'specify' CLI not found on PATH. Install spec-kit first." >&2
+  exit 2
+}
 
 FORCE_FLAG=""
 [[ "${1:-}" == "--force" ]] && FORCE_FLAG="--force"
@@ -50,8 +52,9 @@ fi
 # script on the first ✗). Collect failures and report them at the end instead.
 FAILED=()
 
-run_ext() {     # id  <add-args...>
-  local id="$1"; shift
+run_ext() { # id  <add-args...>
+  local id="$1"
+  shift
   local out rc=0
   # specify prompts "Untrusted Source — Continue? [y/N]" for external --from URLs.
   # Auto-answer y so the script is non-interactive.
@@ -61,12 +64,15 @@ run_ext() {     # id  <add-args...>
   elif echo "$out" | grep -q "already installed"; then
     echo "  –  $id (already installed; --force to reinstall)"
   else
-    echo "  ✗  $id"; echo "$out" | sed 's/^/      /'; FAILED+=("$id")
+    echo "  ✗  $id"
+    echo "$out" | sed 's/^/      /'
+    FAILED+=("$id")
   fi
 }
 
-run_preset() {  # id  <add-args...>   (preset add has no --force)
-  local id="$1"; shift
+run_preset() { # id  <add-args...>   (preset add has no --force)
+  local id="$1"
+  shift
   local out rc=0
   out=$(printf 'y\n' | specify preset add "$@" 2>&1) || rc=$?
   if [[ $rc -eq 0 ]]; then
@@ -74,7 +80,9 @@ run_preset() {  # id  <add-args...>   (preset add has no --force)
   elif echo "$out" | grep -q "already installed"; then
     echo "  –  $id (already installed)"
   else
-    echo "  ✗  $id"; echo "$out" | sed 's/^/      /'; FAILED+=("$id")
+    echo "  ✗  $id"
+    echo "$out" | sed 's/^/      /'
+    FAILED+=("$id")
   fi
 }
 
@@ -82,14 +90,14 @@ gh_zip() { echo "https://github.com/$1/archive/refs/tags/$2.zip"; }
 
 echo
 echo "==> Native extensions (catalog by name)"
-run_ext agent-context  agent-context
-run_ext bug            bug
-run_ext git            git
+run_ext agent-context agent-context
+run_ext bug bug
+run_ext git git
 
 echo
 echo "==> Community extensions (--from github archive)"
-run_ext worktrees  worktrees  --from "$(gh_zip dango85/spec-kit-worktree-parallel  v1.3.2)"
-run_ext harness    harness    --from "$(gh_zip formin/spec-kit-harness            v1.0.0)"
+run_ext worktrees worktrees --from "$(gh_zip dango85/spec-kit-worktree-parallel v1.3.2)"
+run_ext harness harness --from "$(gh_zip formin/spec-kit-harness v1.0.0)"
 # spectest + changelog: the original Quratulain-bilal v1.0.0 extensions are broken
 # (manifests fail `specify`'s validator, and commands read the spec from
 # .specify/spec.md instead of specs/<feature>/spec.md). We maintain fixed copies in
@@ -97,12 +105,12 @@ run_ext harness    harness    --from "$(gh_zip formin/spec-kit-harness          
 # temporary patch. Pinned tags below; bump when re-tagging a fork.
 #   https://github.com/jigarkhwar/spec-kit-spectest   (tag v1.1.0)
 #   https://github.com/jigarkhwar/spec-kit-changelog  (tag v1.2.0)
-run_ext spectest   spectest   --from "$(gh_zip jigarkhwar/spec-kit-spectest  v1.1.0)"
-run_ext changelog  changelog  --from "$(gh_zip jigarkhwar/spec-kit-changelog v1.2.0)"
+run_ext spectest spectest --from "$(gh_zip jigarkhwar/spec-kit-spectest v1.1.0)"
+run_ext changelog changelog --from "$(gh_zip jigarkhwar/spec-kit-changelog v1.2.0)"
 
 echo
 echo "==> Presets (--from github archive)"
-run_preset claude-ask-questions  claude-ask-questions \
+run_preset claude-ask-questions claude-ask-questions \
   --from "$(gh_zip 0xrafasec/spec-kit-preset-claude-ask-questions v1.0.0)"
 
 echo
