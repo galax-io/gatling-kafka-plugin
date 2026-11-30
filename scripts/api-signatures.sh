@@ -17,19 +17,22 @@ set -euo pipefail
 JAR="$1"
 CLASSES=()
 while IFS= read -r c; do CLASSES+=("$c"); done < <(
-  unzip -Z1 "$JAR" '*.class' \
-    | grep -v '\$anon\$\|\$anonfun\$\|\$lambda\$' \
-    | sed 's|/|.|g; s|\.class$||' \
-    | sort
+  unzip -Z1 "$JAR" '*.class' |
+    grep -v '\$anon\$\|\$anonfun\$\|\$lambda\$' |
+    sed 's|/|.|g; s|\.class$||' |
+    sort
 )
-[ ${#CLASSES[@]} -gt 0 ] || { echo "api-signatures: no classes in $JAR" >&2; exit 1; }
+[ ${#CLASSES[@]} -gt 0 ] || {
+  echo "api-signatures: no classes in $JAR" >&2
+  exit 1
+}
 
 # One javap for the whole jar, not one per class: javap accepts many class names, and starting a JVM
 # per class turned a seconds-long job into a minutes-long one. The declaring class is recovered from
 # the type-declaration line javap emits before each disassembly — the token right after the
 # class/interface/enum keyword, not the last one on the line, which would pick up `extends` targets.
-javap -public -cp "$JAR" "${CLASSES[@]}" 2>/dev/null \
-  | awk '
+javap -public -cp "$JAR" "${CLASSES[@]}" 2>/dev/null |
+  awk '
       /^Compiled from/ { next }
       /^}$/            { next }
       /^$/             { next }
@@ -45,5 +48,5 @@ javap -public -cp "$JAR" "${CLASSES[@]}" 2>/dev/null \
         sub(/ $/, "", member)
         print cls " | " member
       }
-    ' \
-  | sort -u
+    ' |
+  sort -u

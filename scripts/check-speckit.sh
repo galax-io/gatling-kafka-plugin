@@ -37,24 +37,37 @@ cd "$root" || exit 2
 MANIFEST=".specify/speckit-kit.sha256"
 OVERLAY=".specify/speckit-overlay.sha256"
 
-[ -f "$MANIFEST" ] || { echo "check-speckit: $MANIFEST is missing; bring the kit in with scripts/adopt.sh --speckit from spec-kit-galaxio-bootstrap" >&2; exit 2; }
-if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum "$1" | cut -d' ' -f1; }
-elif command -v shasum >/dev/null 2>&1; then sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
-else echo "check-speckit: neither sha256sum nor shasum is installed" >&2; exit 2; fi
+[ -f "$MANIFEST" ] || {
+  echo "check-speckit: $MANIFEST is missing; bring the kit in with scripts/adopt.sh --speckit from spec-kit-galaxio-bootstrap" >&2
+  exit 2
+}
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256() { sha256sum "$1" | cut -d' ' -f1; }
+elif command -v shasum >/dev/null 2>&1; then
+  sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+else
+  echo "check-speckit: neither sha256sum nor shasum is installed" >&2
+  exit 2
+fi
 
 problems=0
-report() { printf '%s %s\n' "$1" "$2"; problems=$((problems + 1)); }
+report() {
+  printf '%s %s\n' "$1" "$2"
+  problems=$((problems + 1))
+}
 
-listed="$(mktemp)"; trap 'rm -f "$listed"' EXIT
+listed="$(mktemp)"
+trap 'rm -f "$listed"' EXIT
 
 # The hashes to meet: the kit's, with the layer's in place of the kit's for the paths the layer lists.
 # A path the layer lists that the kit does not is reported once, here.
-expected="$(mktemp)"; trap 'rm -f "$listed" "$expected"' EXIT
+expected="$(mktemp)"
+trap 'rm -f "$listed" "$expected"' EXIT
 if [ -f "$OVERLAY" ]; then
   awk 'NR == FNR { if (NF >= 2) over[$2] = $1; next }
        { if ($2 in over) { $1 = over[$2]; seen[$2] = 1 } print }
-       END { for (p in over) if (!(p in seen)) print "OVERLAY", p > "/dev/stderr" }' "$OVERLAY" "$MANIFEST" > "$expected" 2> "$expected.problems"
-  while read -r _ path; do report OVERLAY "$path"; done < "$expected.problems"
+       END { for (p in over) if (!(p in seen)) print "OVERLAY", p > "/dev/stderr" }' "$OVERLAY" "$MANIFEST" >"$expected" 2>"$expected.problems"
+  while read -r _ path; do report OVERLAY "$path"; done <"$expected.problems"
   rm -f "$expected.problems"
 else
   cp "$MANIFEST" "$expected"
@@ -62,19 +75,22 @@ fi
 
 while read -r hash path; do
   [ -n "$path" ] || continue
-  printf '%s\n' "$path" >> "$listed"
-  if [ -L "$path" ] && [ ! -e "$path" ]; then report MISSING "$path"
-  elif [ ! -f "$path" ]; then report MISSING "$path"
-  elif [ "$(sha256 "$path")" != "$hash" ]; then report MODIFIED "$path"
+  printf '%s\n' "$path" >>"$listed"
+  if [ -L "$path" ] && [ ! -e "$path" ]; then
+    report MISSING "$path"
+  elif [ ! -f "$path" ]; then
+    report MISSING "$path"
+  elif [ "$(sha256 "$path")" != "$hash" ]; then
+    report MODIFIED "$path"
   fi
-done < "$expected"
-printf '%s\n' "$MANIFEST" >> "$listed"
-[ -f "$OVERLAY" ] && printf '%s\n' "$OVERLAY" >> "$listed"
+done <"$expected"
+printf '%s\n' "$MANIFEST" >>"$listed"
+[ -f "$OVERLAY" ] && printf '%s\n' "$OVERLAY" >>"$listed"
 sort -o "$listed" "$listed"
 
 # What the kit owns: its two skill directories and Spec Kit's own directories.
-owned=(.claude/skills/speckit-* .agents/skills/speckit-* .specify/scripts .specify/templates \
-       .specify/extensions .specify/presets .specify/workflows .specify/integrations)
+owned=(.claude/skills/speckit-* .agents/skills/speckit-* .specify/scripts .specify/templates
+  .specify/extensions .specify/presets .specify/workflows .specify/integrations)
 for d in "${owned[@]}"; do
   [ -e "$d" ] || continue
   find "$d" \( -type f -o -type l \) \
@@ -82,9 +98,9 @@ for d in "${owned[@]}"; do
     ! -path '.specify/extensions/*/local-config.yml' ! -path '.specify/presets/.registry' \
     ! -path '.specify/integrations/*.manifest.json' ! -path '.specify/integrations/packages/*' \
     ! -path '.specify/integrations/packages.json' ! -path '.specify/workflows/workflow-registry.json'
-done | LC_ALL=C sort | LC_ALL=C comm -23 - "$listed" | while read -r extra; do printf 'EXTRA %s\n' "$extra"; done > "$listed.extra"
+done | LC_ALL=C sort | LC_ALL=C comm -23 - "$listed" | while read -r extra; do printf 'EXTRA %s\n' "$extra"; done >"$listed.extra"
 if [ -s "$listed.extra" ]; then
-  problems=$((problems + $(wc -l < "$listed.extra")))
+  problems=$((problems + $(wc -l <"$listed.extra")))
   cat "$listed.extra"
 fi
 rm -f "$listed.extra"
