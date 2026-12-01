@@ -8,7 +8,6 @@ metadata:
   version: 1.0.9
 user-invocable: true
 disable-model-invocation: false
-model: sonnet
 ---
 
 # Validate Feature Branch

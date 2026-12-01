@@ -8,7 +8,6 @@ metadata:
   version: 1.0.3
 user-invocable: true
 disable-model-invocation: false
-model: sonnet
 ---
 
 # Update Coding Agent Context
