@@ -8,7 +8,6 @@ metadata:
   version: 1.0.0
 user-invocable: true
 disable-model-invocation: false
-model: sonnet
 ---
 
 # Changelog Generate

@@ -8,7 +8,6 @@ metadata:
   version: "1.4.5"
 user-invocable: true
 disable-model-invocation: false
-model: opus
 ---
 
 

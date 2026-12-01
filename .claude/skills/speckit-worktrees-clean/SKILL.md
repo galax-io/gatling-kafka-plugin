@@ -8,7 +8,6 @@ metadata:
   version: 1.3.2
 user-invocable: true
 disable-model-invocation: false
-model: sonnet
 ---
 
 # Clean Worktrees
