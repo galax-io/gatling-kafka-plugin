@@ -198,6 +198,6 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: galax-io/gatling-picatinny/.github/workflows/sbt-upgrade-parity.yml@22cc04d7a57505c825c538a14f2a0c0ceefdb94c
+    uses: galax-io/gatling-picatinny/.github/workflows/sbt-upgrade-parity.yml@339471ce01de9e9843ac30c32f9c65d8407255a4
     with:
       mode: library
