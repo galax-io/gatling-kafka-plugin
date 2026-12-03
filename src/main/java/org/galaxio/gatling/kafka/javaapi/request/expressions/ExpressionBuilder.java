@@ -2,8 +2,8 @@ package org.galaxio.gatling.kafka.javaapi.request.expressions;
 
 import io.gatling.commons.validation.Validation;
 import io.gatling.javaapi.core.internal.Expressions;
-import org.apache.kafka.common.serialization.Serde;
 
+import org.apache.kafka.common.serialization.Serde;
 
 public abstract class ExpressionBuilder<V> {
     private final JExpression<V> javaExpression;

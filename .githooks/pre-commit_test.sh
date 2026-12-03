@@ -36,6 +36,9 @@ STUB
 # sbt -batch <command>...: logs the directory and the commands to $SBT_LOG. scalafmtOnly <files> squeezes the spaces
 # of those files. scalafmtCheckAll and scalafmtSbtCheck fail when a .scala or .sbt file of the directory has two spaces
 # in a row; a nested build (a directory with its own build.sbt, one level down here) keeps its own files.
+# javafmtCheckAll fails the same way for the .java files under src/main/java and src/test/java. javafmt and
+# Test/javafmt format the ones of their directory that the `set ... includeFilter` before them names, and fail on one
+# that says SYNTAX.
 cat >"$tmp/bin/sbt" <<'STUB'
 #!/usr/bin/env bash
 # As sbt 2 without --server: its thin client reads several commands as one, and fails.
@@ -52,8 +55,23 @@ if [ "$server" = 0 ] && [ "$1" = -batch ] && [ "$#" -gt 2 ]; then exit 1; fi
 shift
 echo "$PWD: $*" >>"$SBT_LOG"
 rc=0
+only=""
 for c in "$@"; do
   case "$c" in
+    set\ *javafmt\ /\ includeFilter*) only="$(printf '%s' "$c" | grep -oE '"[^"]*"' | tr -d '"')" ;;
+    javafmt|Test/javafmt)
+      dir=src/main/java
+      [ "$c" = javafmt ] || dir=src/test/java
+      while IFS= read -r f; do
+        case "$f" in "$PWD/$dir/"*) ;; *) continue ;; esac
+        grep -q SYNTAX "$f" && exit 1
+        out="$(sed 's/  */ /g' "$f")"
+        printf '%s\n' "$out" >"$f"
+      done <<<"$only" ;;
+    javafmtCheckAll)
+      for f in $(git ls-files -- 'src/*.java'); do
+        grep -q '  ' "$f" && rc=1
+      done ;;
     scalafmtOnly\ *)
       for f in ${c#scalafmtOnly }; do
         out="$(sed 's/  */ /g' "$f")"
@@ -287,13 +305,75 @@ for f in examples/java/src/Kept.java examples/kotlin/src/Kept.kt; do
   reset
 done
 
+for f in src/main/java/Api.java src/test/java/ApiTest.java; do
+  n=${f##*/}
+  mkdir -p "${f%/*}"
+  printf 'a   b\n' >"$f"
+  git add "$f"
+  : >"$SBT_LOG"
+  commit
+  check "unformatted $n: committed" "$rc" 0
+  check "unformatted $n: formatted in the commit" "$(git show "HEAD:$f" 2>/dev/null)" 'a b'
+  check "unformatted $n: the working copy is the commit" "$(tracked_changes)" ""
+  check "unformatted $n: javafmtAll, which ignores the filter, is never run" "$(grep -c 'javafmtAll' "$SBT_LOG")" 0
+  reset
+
+  mkdir -p "${f%/*}"
+  printf 'p   q\n' >"$f"
+  git add "$f"
+  printf 'p   q\nnot staged\n' >"$f"
+  : >"$SBT_LOG"
+  commit
+  check "unformatted $n staged in part: refused" "$rc" 1
+  check "unformatted $n staged in part: the index is untouched" "$(git show ":$f")" 'p   q'
+  check "unformatted $n staged in part: the working copy is untouched" "$(cat "$f")" "$(printf 'p   q\nnot staged')"
+  check "unformatted $n staged in part: nothing is formatted" "$(grep -c 'includeFilter' "$SBT_LOG")" 0
+  reset
+
+  mkdir -p "${f%/*}"
+  printf 'SYNTAX   x\n' >"$f"
+  git add "$f"
+  commit
+  check "$n the formatter cannot read: refused" "$rc" 1
+  check "$n the formatter cannot read: the index is untouched" "$(git show ":$f")" 'SYNTAX   x'
+  reset
+
+  mkdir -p "${f%/*}"
+  printf 'c d\n' >"$f"
+  git add "$f"
+  commit
+  check "formatted $n: committed" "$rc" 0
+  reset
+done
+
+# two files at once, a space in one name: both are formatted, and a file the commit does not name is not
 mkdir -p src/main/java
-printf 'class   Api {}\n' >src/main/java/Api.java
-git add src/main/java/Api.java
+printf 'class   One {}\n' >src/main/java/One.java
+printf 'class   Two {}\n' >'src/main/java/Two words.java'
+git add src/main/java
+commit
+check "two Java files, a space in a name: formatted in the commit" \
+  "$rc:$(git show HEAD:src/main/java/One.java 2>/dev/null):$(git show 'HEAD:src/main/java/Two words.java' 2>/dev/null)" \
+  '0:class One {}:class Two {}'
+reset
+
+mkdir -p src/main/java
+printf 'class Old {}\n' >src/main/java/Old.java
+git add src/main/java/Old.java
+git commit -qm old
+printf 'class   Old {}\n' >src/main/java/Old.java
+commit src/main/java/Old.java
+check "commit <path> of unformatted Java: refused" "$rc" 1
+check "commit <path> of unformatted Java: the working copy is untouched" "$(cat src/main/java/Old.java)" 'class   Old {}'
+reset
+
+mkdir -p tools
+printf 'class   Tool {}\n' >tools/Tool.java
+git add tools/Tool.java
 : >"$SBT_LOG"
 commit
-check "Java outside the examples: committed as it is" "$rc:$(git show HEAD:src/main/java/Api.java 2>/dev/null)" '0:class   Api {}'
-check "Java outside the examples: the example build is not asked" "$(grep -c '^mvn' "$SBT_LOG")" 0
+check "Java of no build: committed as it is" "$rc:$(git show HEAD:tools/Tool.java 2>/dev/null)" '0:class   Tool {}'
+check "Java of no build: no formatter is asked" "$(cat "$SBT_LOG")" ""
 reset
 
 printf 'a   b\n' >only.sh
