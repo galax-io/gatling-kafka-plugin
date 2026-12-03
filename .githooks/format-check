@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# format-check — refuses staged files not formatted for this repository's stacks: scala, sh
+# format-check — refuses staged files not formatted for this repository's stacks: scala, sh, java, kotlin
 #   shell  shfmt -i 2 -ci        python  ruff format        go  gofmt
 #   scala  scalafmt (sbt scalafmtCheckAll, every build with a .scalafmt.conf) — staged commits only; CI's scalafmt job covers --all
 # It checks the staged content, not the working copy. `--all` checks every tracked file (CI runs it so).
+# `--fix` (pre-commit runs it so) formats an unformatted staged file and stages it again. It refuses a file that
+# has changes not staged: staging it again would put them in the commit. A Scala build is formatted with
+# scalafmtOnly, for its staged files only, never with scalafmtAll. The Java and Kotlin examples are checked, not formatted.
 # The Spec Kit kit and the copier template are generated elsewhere and never judged here.
 
 set -euo pipefail
@@ -12,7 +15,8 @@ cd "$(git rev-parse --show-toplevel)"
 exclude='^(\.specify/|\.claude/skills/|\.agents/skills/)'
 [ -n "${FORMAT_CHECK_EXCLUDE:-}" ] && exclude="$exclude|$FORMAT_CHECK_EXCLUDE"
 
-if [ "${1:-}" = "--all" ]; then
+mode="${1:-}"
+if [ "$mode" = "--all" ]; then
   files=$(git ls-files)
   content() { cat -- "$1"; }
 else
@@ -20,10 +24,6 @@ else
   content() { git show ":$1"; }
 fi
 files=$(printf '%s\n' "$files" | grep -vE "$exclude" || true)
-
-oxfmt_cmd() {
-  if [ -x node_modules/.bin/oxfmt ]; then echo node_modules/.bin/oxfmt; else command -v oxfmt; fi
-}
 
 need() { command -v "$1" >/dev/null || { echo "format-check: $1 is not installed ($2)" >&2; exit 1; }; }
 
@@ -39,44 +39,104 @@ formatted() {
     shell) shfmt -i 2 -ci "$tmp" | cmp -s - "$tmp" || rc=1 ;;
     python) ruff format --check --quiet "$tmp" || rc=1 ;;
     go) [ -z "$(gofmt -l "$tmp")" ] || rc=1 ;;
-    script) "$(oxfmt_cmd)" --check "$tmp" >/dev/null 2>&1 || rc=1 ;;
   esac
   rm -f "$tmp"
   return $rc
 }
 
+# fix <file> <kind>: formats the working copy of <file> and stages it; 1 when it must not or could not.
+fix() {
+  local f=$1 kind=$2
+  # `git commit <path>` commits from an index of its own, and the repository's index would keep the unformatted file.
+  case "${GIT_INDEX_FILE:-}" in *next-index-*) return 1 ;; esac
+  if [ ! -f "$f" ] || [ -L "$f" ] || ! git diff --quiet -- "$f"; then return 1; fi
+  case "$kind" in
+    shell) shfmt -i 2 -ci -w "./$f" ;;
+    *) return 1 ;;
+  esac || return 1
+  git add -- "$f" && formatted "$f" "$kind" && echo "format-check: formatted $f" >&2
+}
+
+# build_of <file>: the Scala build that owns <file>, the nearest one above it, so a nested build keeps its own files.
+build_of() {
+  local f=$1 d best=""
+  for d in $builds; do
+    if [ "$d" = . ] || [ "${f#"$d"/}" != "$f" ]; then
+      if [ "${#d}" -gt "${#best}" ]; then best=$d; fi
+    fi
+  done
+  echo "$best"
+}
+
+# --server: without it sbt 2 hands the commands to its thin client, which reads two of them as one and fails.
+# fix_scala <build>: formats the staged Scala and sbt files of <build> with scalafmtOnly, stages them and checks the
+# build again; 1 when it must not or the check still fails.
+fix_scala() {
+  local d=$1 f staged=() abs=()
+  case "${GIT_INDEX_FILE:-}" in *next-index-*) return 1 ;; esac
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ "$(build_of "$f")" = "$d" ] || continue
+    case "$f" in *[[:space:]]*) return 1 ;; esac
+    if [ ! -f "$f" ] || [ -L "$f" ] || ! git diff --quiet -- "$f"; then
+      echo "format-check: $f has changes not staged, or is not a regular file: $d is not formatted" >&2
+      return 1
+    fi
+    staged+=("$f")
+    abs+=("$PWD/$f")
+  done < <(printf '%s\n' "$files" | grep -E '\.(scala|sbt)$' || true)
+  [ "${#staged[@]}" -gt 0 ] || return 1
+  (cd "$d" && sbt -batch --server "scalafmtOnly ${abs[*]}" </dev/null >/dev/null) || return 1
+  git add -- "${staged[@]}" || return 1
+  (cd "$d" && sbt -batch --server scalafmtCheckAll scalafmtSbtCheck </dev/null >/dev/null 2>&1) || return 1
+  echo "format-check: formatted ${staged[*]}" >&2
+}
+
+# judge <file> <kind>: lists <file> as unformatted unless it is formatted, or `--fix` made it so.
+judge() {
+  formatted "$1" "$2" && return
+  if [ "$mode" = "--fix" ] && fix "$1" "$2"; then return; fi
+  unformatted+=("$1")
+}
+
 unformatted=()
+builds=""
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   case "$f" in
-    *.sh) need shfmt "brew install shfmt"; formatted "$f" shell || unformatted+=("$f") ;;
+    *.sh) need shfmt "brew install shfmt"; judge "$f" shell ;;
   esac
 done <<<"$files"
 
 # Scala: scalafmt through sbt, once per build with a .scalafmt.conf, when a commit stages Scala or sbt files.
 # --all skips it: the Scala repositories' CI already runs scalafmt on every pull request.
-if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.(scala|sbt)$'; then
+if [ "$mode" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.(scala|sbt)$'; then
   need sbt "install sbt"
   for d in $(git ls-files '*.scalafmt.conf' | xargs -n1 dirname | sort -u); do
     case "$d" in *"/files"|files) continue ;; esac
     [ -f "$d/build.sbt" ] || continue
-    if ! (cd "$d" && sbt -batch scalafmtCheckAll scalafmtSbtCheck >/dev/null 2>&1); then unformatted+=("$d (scalafmt)"); fi
+    builds="$builds $d"
+  done
+  for d in $builds; do
+    (cd "$d" && sbt -batch --server scalafmtCheckAll scalafmtSbtCheck >/dev/null 2>&1) && continue
+    if [ "$mode" = "--fix" ] && fix_scala "$d"; then continue; fi
+    unformatted+=("$d (scalafmt)")
   done
 fi
 
 # Java and Kotlin examples: spotless (google-java-format, ktlint) and checkstyle for the Java example,
 # through their own builds, when a commit stages Java or Kotlin files.
-if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.java$'; then
+if [ "$mode" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.java$'; then
   need mvn "install Maven"
   (cd examples/java && mvn -q -B spotless:check checkstyle:check >/dev/null 2>&1) || unformatted+=("examples/java (spotless/checkstyle)")
 fi
-if [ "${1:-}" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.kts?$'; then
+if [ "$mode" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.kts?$'; then
   (cd examples/kotlin && ./gradlew -q spotlessCheck >/dev/null 2>&1) || unformatted+=("examples/kotlin (spotless)")
 fi
 
 if [ "${#unformatted[@]}" -gt 0 ]; then
   echo "format-check: these files are not formatted:" >&2
   printf '  %s\n' "${unformatted[@]}" >&2
-  echo "format them with the tool for their stack, then stage again" >&2
+  echo "format them with the tool for their stack, then stage again (a commit formats only a file staged whole)" >&2
   exit 1
 fi

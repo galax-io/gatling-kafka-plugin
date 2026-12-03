@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# install-hooks.sh — enable this repo's shared scalafmt pre-commit git hook.
+# install-hooks.sh — enable this repo's shared pre-commit git hook, which formats the staged files as they are made.
 # Points core.hooksPath at the tracked .githooks/ dir. Idempotent; run once per clone.
 set -euo pipefail
 
@@ -20,5 +20,5 @@ if [ "$effective" != ".githooks" ]; then
 fi
 
 echo "git hook enabled — core.hooksPath -> ${effective}"
-echo "  pre-commit: sbt scalafmtAll scalafmtSbt (+ re-stage)"
-echo "  bypass:     SKIP_SCALAFMT=1  (or git commit --no-verify)"
+echo "  pre-commit: format-check --fix (formats the staged files and stages them again)"
+echo "  bypass:     git commit --no-verify"

@@ -40,3 +40,6 @@ jobs:
           uv tool install ruff==0.17.6
           export PATH="$HOME/.local/bin:$PATH"
           bash .githooks/format-check --all
+
+      - name: Test the pre-commit hook
+        run: bash .githooks/pre-commit_test.sh
