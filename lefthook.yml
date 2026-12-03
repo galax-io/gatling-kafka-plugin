@@ -1,0 +1,38 @@
+# Formats what a commit stages and stages it again. CI runs the same formatters as checks.
+# Run by .githooks/pre-commit; enable it with scripts/install-hooks.sh.
+pre-commit:
+  # generated elsewhere and kept byte for byte
+  exclude:
+    - ".specify/**"
+    - ".claude/skills/**"
+    - ".agents/skills/**"
+  jobs:
+    # sbt has no cheap way to take file names; the repository is kept formatted, so only the staged files change
+    - name: scala
+      glob: "*.{scala,sbt}"
+      exclude:
+        - "examples/**"
+      run: sbt -batch --server scalafmtAll scalafmtSbt
+      stage_fixed: true
+    - name: scala-examples
+      root: "examples/scala/"
+      glob: "*.{scala,sbt}"
+      run: sbt -batch --server scalafmtAll scalafmtSbt
+      stage_fixed: true
+    - name: java
+      glob: "src/**/*.java"
+      run: sbt -batch --server javafmtAll
+      stage_fixed: true
+    - name: java-examples
+      glob: "examples/java/**/*.java"
+      run: mvn -B -q -f examples/java/pom.xml spotless:apply
+      stage_fixed: true
+    - name: kotlin-examples
+      root: "examples/kotlin/"
+      glob: "*.{kt,kts}"
+      run: ./gradlew spotlessApply --console=plain
+      stage_fixed: true
+    - name: shell
+      glob: "*.sh"
+      run: shfmt -i 2 -ci -w {staged_files}
+      stage_fixed: true

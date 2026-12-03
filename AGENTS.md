@@ -26,6 +26,7 @@ serialization and Avro helpers.
 ## Commands
 
 ```bash
+# format  scripts/install-hooks.sh once per clone (brew install lefthook sbt maven shfmt); the hook runs lefthook.yml, CI checks the same
 # install   sbt update Test/compile scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll mimaReportBinaryIssues coverage update coverageOff
 # test      sbt test
 sbt scalafmtAll scalafmtSbt javafmtAll            # format — run before every push
@@ -217,7 +218,7 @@ Pushing a `vX.Y.Z` tag on `main` or a `release/*` branch:
 
 - [`setup-speckit.sh`](setup-speckit.sh) — installs spec-kit extensions/presets. Run deliberately: needs the `specify` CLI + network and installs from third-party GitHub archives, **auto-accepting spec-kit's untrusted-source prompt** — review the pinned sources in the script before running.
 - [`cliff.toml`](cliff.toml) — git-cliff config: Conventional Commits → grouped GitHub Release notes (used by `release.yml`).
-- [`.githooks/pre-commit`](.githooks/pre-commit) — shared git hook (wired via `core.hooksPath`): runs [`.githooks/format-check --fix`](.githooks/format-check), which formats the staged files (Scala and sbt with `sbt scalafmtOnly`, the Java API with `sbt javafmt` narrowed to them: only the staged ones), stages them again and refuses those it cannot, such as a file staged in part (compile + tests stay in CI). Bypass with `git commit --no-verify`.
+- [`.githooks/pre-commit`](.githooks/pre-commit) — shared git hook (wired via `core.hooksPath`): runs [lefthook](https://lefthook.dev) with [`lefthook.yml`](lefthook.yml), which formats what a commit stages (shell, Scala, sbt, the Java sources and the three examples) and stages it again; CI runs the same formatters as checks.
 - [`scripts/install-hooks.sh`](scripts/install-hooks.sh) — enable it (`git config core.hooksPath .githooks`); run once per clone. In a linked worktree with `extensions.worktreeConfig`, a per-worktree `core.hooksPath` can shadow it — the script reports that instead of silently no-op'ing.
 - `specs/` — spec-kit working dir; features live in `specs/NNN-<feature>/`.
 

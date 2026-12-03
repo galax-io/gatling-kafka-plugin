@@ -20,5 +20,5 @@ if [ "$effective" != ".githooks" ]; then
 fi
 
 echo "git hook enabled — core.hooksPath -> ${effective}"
-echo "  pre-commit: format-check --fix (formats the staged files and stages them again)"
+echo "  pre-commit: lefthook (lefthook.yml) formats the staged files: brew install lefthook sbt maven shfmt"
 echo "  bypass:     git commit --no-verify"

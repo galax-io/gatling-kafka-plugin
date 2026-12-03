@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
-# pre-commit: formats the staged files, and refuses those it cannot (see .githooks/format-check).
+# pre-commit: formats the staged files with lefthook (see lefthook.yml).
 set -euo pipefail
-bash "$(git rev-parse --show-toplevel)/.githooks/format-check" --fix
+command -v lefthook >/dev/null || {
+  echo "pre-commit: lefthook is not installed (brew install lefthook sbt maven shfmt)" >&2
+  exit 1
+}
+exec lefthook run pre-commit --no-auto-install

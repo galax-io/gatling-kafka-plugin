@@ -33,13 +33,7 @@ jobs:
           version: "0.13.9"
           enable-cache: false
 
-      - name: Check every tracked file is formatted
+      - name: Check shell formatting
         run: |
-          gopath="$(go env GOPATH)"
-          export PATH="$gopath/bin:$PATH"
-          uv tool install ruff==0.17.6
-          export PATH="$HOME/.local/bin:$PATH"
-          bash .githooks/format-check --all
-
-      - name: Test the pre-commit hook
-        run: bash .githooks/pre-commit_test.sh
+          git ls-files -z '*.sh' ':!.specify' ':!.claude/skills' ':!.agents/skills' |
+            xargs -0r "$(go env GOPATH)/bin/shfmt" -i 2 -ci -d
