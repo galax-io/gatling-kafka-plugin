@@ -1,9 +1,12 @@
 package org.galaxio.gatling.kafka.javaapi;
 
+import static io.gatling.javaapi.core.internal.Expressions.toStringExpression;
+
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.gatling.core.check.Check;
 import io.gatling.core.check.CheckBuilder;
 import io.gatling.core.check.CheckMaterializer;
+
 import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serializer;
@@ -19,8 +22,6 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage;
 
 import java.nio.ByteBuffer;
 import java.util.function.Function;
-
-import static io.gatling.javaapi.core.internal.Expressions.toStringExpression;
 
 public final class KafkaDsl {
 
@@ -108,7 +109,8 @@ public final class KafkaDsl {
         return new AvroExpressionBuilder(s, client);
     }
 
-    public static AvroExpressionBuilder avro(JExpression<Object> s, Serializer<Object> ser, Deserializer<Object> deser) {
+    public static AvroExpressionBuilder avro(
+            JExpression<Object> s, Serializer<Object> ser, Deserializer<Object> deser) {
         return new AvroExpressionBuilder(s, ser, deser);
     }
 
@@ -117,11 +119,13 @@ public final class KafkaDsl {
     }
 
     public static KafkaRequestBuilderBase kafka(String requestName) {
-        return new KafkaRequestBuilderBase(org.galaxio.gatling.kafka.Predef.kafka(toStringExpression(requestName)), requestName);
+        return new KafkaRequestBuilderBase(
+                org.galaxio.gatling.kafka.Predef.kafka(toStringExpression(requestName)),
+                requestName);
     }
 
-
-    public static io.gatling.javaapi.core.CheckBuilder simpleCheck(Function<KafkaProtocolMessage, Boolean> f) {
+    public static io.gatling.javaapi.core.CheckBuilder simpleCheck(
+            Function<KafkaProtocolMessage, Boolean> f) {
         return new io.gatling.javaapi.core.CheckBuilder() {
             @Override
             @SuppressWarnings("rawtypes")
@@ -130,7 +134,6 @@ public final class KafkaDsl {
                     @Override
                     public Check<?> build(CheckMaterializer materializer) {
                         return new KafkaChecks.SimpleChecksScala().simpleCheck(f::apply);
-
                     }
                 };
             }
@@ -143,7 +146,7 @@ public final class KafkaDsl {
     }
 
     public static CheckBuilder.Find<Object, KafkaProtocolMessage, GenericRecord> avroBody() {
-        return new KafkaChecks.SimpleChecksScala().avroBody(org.galaxio.gatling.kafka.javaapi.checks.KafkaChecks.avroSerde());
+        return new KafkaChecks.SimpleChecksScala()
+                .avroBody(org.galaxio.gatling.kafka.javaapi.checks.KafkaChecks.avroSerde());
     }
-
 }

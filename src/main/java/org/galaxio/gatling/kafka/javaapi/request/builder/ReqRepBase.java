@@ -1,6 +1,7 @@
 package org.galaxio.gatling.kafka.javaapi.request.builder;
 
 import io.gatling.javaapi.core.internal.Expressions;
+
 import org.galaxio.gatling.kafka.javaapi.request.expressions.JExpression;
 
 public class ReqRepBase {
@@ -16,6 +17,7 @@ public class ReqRepBase {
     }
 
     public RRInTopicStep requestTopic(JExpression<String> inputTopic) {
-        return new RRInTopicStep(Expressions.javaFunctionToExpression(inputTopic), this.requestName);
+        return new RRInTopicStep(
+                Expressions.javaFunctionToExpression(inputTopic), this.requestName);
     }
 }

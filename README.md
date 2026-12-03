@@ -1116,10 +1116,10 @@ sbt test
 sbt "Gatling / test"
 
 # Check formatting (matches the formatting CI step)
-sbt scalafmtCheckAll scalafmtSbtCheck
+sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll
 
 # Format code
-sbt scalafmtAll scalafmtSbt
+sbt scalafmtAll scalafmtSbt javafmtAll
 
 # Recommended local check before pushing (matches the main CI flow)
 sbt clean compile "Gatling / test" test

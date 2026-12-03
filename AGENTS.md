@@ -26,10 +26,10 @@ serialization and Avro helpers.
 ## Commands
 
 ```bash
-# install   sbt update Test/compile scalafmtCheckAll scalafmtSbtCheck mimaReportBinaryIssues coverage update coverageOff
+# install   sbt update Test/compile scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll mimaReportBinaryIssues coverage update coverageOff
 # test      sbt test
-sbt scalafmtAll scalafmtSbt                       # format — run before every push
-sbt scalafmtCheckAll scalafmtSbtCheck             # format gate — must pass before push
+sbt scalafmtAll scalafmtSbt javafmtAll            # format — run before every push
+sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll # format gate — must pass before push
 sbt clean compile                                 # compile
 sbt test                                          # unit specs + Testcontainers integration spec
 sbt "Test / runMain org.galaxio.gatling.kafka.examples.ExampleCoverageCheck"      # example coverage + topic contract (no broker)
@@ -38,7 +38,7 @@ sbt 'set ThisBuild / version := "0.0.0-EXAMPLES-SNAPSHOT"' publishM2            
 bash scripts/install-hooks.sh                     # enable the pre-commit git hook — once per clone
 ```
 
-Default verification: `sbt scalafmtCheckAll scalafmtSbtCheck compile test`.
+Default verification: `sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll compile test`.
 
 The full Gatling line above is what CI runs; it needs Kafka + Zookeeper + Schema Registry
 (`docker-compose.kafka.yml`). A pre-commit git hook (see Tooling) formats staged sources on every
@@ -90,7 +90,7 @@ commit; compile + tests stay in CI.
 
 ## Boundaries
 
-**Always:** format before commit (`sbt scalafmtAll scalafmtSbt`), branch from `main`, keep commits semantic and green, preserve backward compat for published Scala/Java APIs and downstream consumers. `build.sbt` + `project/Dependencies.scala` + `project/plugins.sbt` = dependency truth; `.github/workflows/` = CI/release truth.
+**Always:** format before commit (`sbt scalafmtAll scalafmtSbt javafmtAll`), branch from `main`, keep commits semantic and green, preserve backward compat for published Scala/Java APIs and downstream consumers. `build.sbt` + `project/Dependencies.scala` + `project/plugins.sbt` = dependency truth; `.github/workflows/` = CI/release truth.
 
 **Ask first:** new deps or upgrades, changing public API signatures / observable behavior / serialized formats, editing another repo, release/publish workflow changes.
 
@@ -174,7 +174,7 @@ Route work by the reasoning it needs, not by habit; parallelize only where agent
 ## Commits & PRs
 
 - **Spec-first.** `specs/BCKLG-<N>-<feature>/` artifacts → `docs(speckit): add BCKLG-<N>-<feature> spec/plan/tasks` as the first commit of the backlog PR that carries the feature's work, BEFORE any `feat`/`fix`. Never folded into an implementation commit, never a spec-only PR; that PR merges together with the feature's PRs in the other repositories (backlog constitution, Principle II).
-- **1 issue = 1 commit.** Each tracked GitHub issue maps to one semantic commit (`feat(scope): … (#NNN)`), green on its own (`sbt scalafmtCheckAll scalafmtSbtCheck compile test`). Docs and out-of-scope improvements go in separate PRs — never mixed with issue commits.
+- **1 issue = 1 commit.** Each tracked GitHub issue maps to one semantic commit (`feat(scope): … (#NNN)`), green on its own (`sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll compile test`). Docs and out-of-scope improvements go in separate PRs — never mixed with issue commits.
 - **Conventional Commits drive the changelog & version.** git-cliff groups release notes by type (`feat`/`fix`/`perf`/`docs`/deps/…); the subjects since the last tag also guide the version you pick (`feat` → minor, `!:`/`BREAKING CHANGE` → major, else patch). Write accurate subjects.
 - **Intent, not path.** No add-then-remove within a PR. Squash churn before review.
 - **1 concern per PR.** Feature ≠ docs/README. Stack dependent PRs; update with `--force-with-lease`.
@@ -217,7 +217,7 @@ Pushing a `vX.Y.Z` tag on `main` or a `release/*` branch:
 
 - [`setup-speckit.sh`](setup-speckit.sh) — installs spec-kit extensions/presets. Run deliberately: needs the `specify` CLI + network and installs from third-party GitHub archives, **auto-accepting spec-kit's untrusted-source prompt** — review the pinned sources in the script before running.
 - [`cliff.toml`](cliff.toml) — git-cliff config: Conventional Commits → grouped GitHub Release notes (used by `release.yml`).
-- [`.githooks/pre-commit`](.githooks/pre-commit) — shared git hook (wired via `core.hooksPath`): runs [`.githooks/format-check --fix`](.githooks/format-check), which formats the staged files (Scala and sbt with `sbt scalafmtOnly`, only the staged ones), stages them again and refuses those it cannot, such as a file staged in part (compile + tests stay in CI). Bypass with `git commit --no-verify`.
+- [`.githooks/pre-commit`](.githooks/pre-commit) — shared git hook (wired via `core.hooksPath`): runs [`.githooks/format-check --fix`](.githooks/format-check), which formats the staged files (Scala and sbt with `sbt scalafmtOnly`, the Java API with `sbt javafmt` narrowed to them: only the staged ones), stages them again and refuses those it cannot, such as a file staged in part (compile + tests stay in CI). Bypass with `git commit --no-verify`.
 - [`scripts/install-hooks.sh`](scripts/install-hooks.sh) — enable it (`git config core.hooksPath .githooks`); run once per clone. In a linked worktree with `extensions.worktreeConfig`, a per-worktree `core.hooksPath` can shadow it — the script reports that instead of silently no-op'ing.
 - `specs/` — spec-kit working dir; features live in `specs/NNN-<feature>/`.
 

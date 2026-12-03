@@ -2,7 +2,9 @@ package org.galaxio.gatling.kafka.javaapi.protocol;
 
 import io.gatling.core.protocol.Protocol;
 import io.gatling.javaapi.core.ProtocolBuilder;
+
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage;
+
 import scala.Function1;
 
 public class KafkaProtocolBuilder implements ProtocolBuilder {
@@ -18,7 +20,8 @@ public class KafkaProtocolBuilder implements ProtocolBuilder {
         return this;
     }
 
-    public KafkaProtocolBuilder matchByMessage(Function1<KafkaProtocolMessage, byte[]> keyExtractor) {
+    public KafkaProtocolBuilder matchByMessage(
+            Function1<KafkaProtocolMessage, byte[]> keyExtractor) {
         this.wrapped = wrapped.matchByMessage(keyExtractor);
         return this;
     }
@@ -27,5 +30,4 @@ public class KafkaProtocolBuilder implements ProtocolBuilder {
     public Protocol protocol() {
         return wrapped.build();
     }
-
 }

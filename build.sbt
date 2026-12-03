@@ -282,3 +282,7 @@ Gatling / testGrouping := Def.uncached {
     )
   }
 }
+
+// google-java-format for the Java API, as the examples have it: 1.28.0 is the newest that runs on Java 17, which CI uses.
+ThisBuild / javafmtFormatterCompatibleJavaVersion := 17
+ThisBuild / javafmtStyle                          := com.google.googlejavaformat.java.JavaFormatterOptions.Style.AOSP
