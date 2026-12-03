@@ -125,6 +125,11 @@ jobs:
       - name: Check Formatting
         run: sbt scalafmtCheckAll scalafmtSbtCheck
 
+      - name: Check Formatting of the Java and Kotlin examples
+        run: |
+          mvn -B -f examples/java/pom.xml spotless:check
+          (cd examples/kotlin && ./gradlew spotlessCheck --console=plain)
+
       - name: Compile
         run: sbt clean compile
 

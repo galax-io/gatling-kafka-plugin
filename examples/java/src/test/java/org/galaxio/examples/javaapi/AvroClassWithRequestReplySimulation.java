@@ -1,10 +1,18 @@
 package org.galaxio.examples.javaapi;
 
+import static io.gatling.javaapi.core.CoreDsl.atOnceUsers;
+import static io.gatling.javaapi.core.CoreDsl.global;
+import static io.gatling.javaapi.core.CoreDsl.scenario;
+import static org.galaxio.gatling.kafka.javaapi.KafkaDsl.kafka;
+
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import io.confluent.kafka.serializers.KafkaAvroSerializer;
 import io.gatling.javaapi.core.Simulation;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Map;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
@@ -13,15 +21,6 @@ import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serializer;
 import org.galaxio.gatling.kafka.javaapi.protocol.KafkaProtocolBuilder;
 import org.galaxio.gatling.kafka.javaapi.request.builder.RequestReplyBuilder;
-
-import java.time.Duration;
-import java.util.Arrays;
-import java.util.Map;
-
-import static io.gatling.javaapi.core.CoreDsl.atOnceUsers;
-import static io.gatling.javaapi.core.CoreDsl.global;
-import static io.gatling.javaapi.core.CoreDsl.scenario;
-import static org.galaxio.gatling.kafka.javaapi.KafkaDsl.kafka;
 
 public class AvroClassWithRequestReplySimulation extends Simulation {
 
@@ -33,16 +32,18 @@ public class AvroClassWithRequestReplySimulation extends Simulation {
     // The payload must be something Avro can serialize: a record, or one of the primitives Avro
     // supports. A plain Java class is not one of those, and KafkaAvroSerializer rejects it before a
     // request is ever sent.
-    private static final Schema SCHEMA = new Schema.Parser().parse(
-            "{"
-                    + "\"type\":\"record\","
-                    + "\"name\":\"Ingredient\","
-                    + "\"namespace\":\"org.galaxio.gatling.kafka.javaapi.examples\","
-                    + "\"fields\":["
-                    + "{\"name\":\"name\",\"type\":\"string\"},"
-                    + "{\"name\":\"sugar\",\"type\":\"double\"},"
-                    + "{\"name\":\"fat\",\"type\":\"double\"}"
-                    + "]}");
+    private static final Schema SCHEMA =
+            new Schema.Parser()
+                    .parse(
+                            "{"
+                                    + "\"type\":\"record\","
+                                    + "\"name\":\"Ingredient\","
+                                    + "\"namespace\":\"org.galaxio.gatling.kafka.javaapi.examples\","
+                                    + "\"fields\":["
+                                    + "{\"name\":\"name\",\"type\":\"string\"},"
+                                    + "{\"name\":\"sugar\",\"type\":\"double\"},"
+                                    + "{\"name\":\"fat\",\"type\":\"double\"}"
+                                    + "]}");
 
     private static GenericRecord ingredient() {
         GenericRecord record = new GenericData.Record(SCHEMA);
@@ -52,8 +53,10 @@ public class AvroClassWithRequestReplySimulation extends Simulation {
         return record;
     }
 
-    // Pass the config as well as the client: constructed with a client alone, KafkaAvroSerializer never
-    // registers a schema, it only looks one up — and fails with "Error retrieving Avro schema" the first
+    // Pass the config as well as the client: constructed with a client alone, KafkaAvroSerializer
+    // never
+    // registers a schema, it only looks one up — and fails with "Error retrieving Avro schema" the
+    // first
     // time it meets a type the registry has not seen.
     private static final Map<String, Object> SERDE_CONFIG =
             Map.of("schema.registry.url", SCHEMA_REGISTRY_URL, "auto.register.schemas", true);
@@ -63,27 +66,31 @@ public class AvroClassWithRequestReplySimulation extends Simulation {
     public static Deserializer<GenericRecord> de = deserializer(client);
 
     // protocol
-    private final KafkaProtocolBuilder kafkaProtocolRRAvro = kafka()
-            .producerSettings(
-                    Map.of(
-                            ProducerConfig.ACKS_CONFIG, "1",
-                            ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9093",
-                            ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringSerializer",
-                            ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, "io.confluent.kafka.serializers.KafkaAvroSerializer",
-                            // schema registry url is required for KafkaAvroSerializer and KafkaAvroDeserializer
-                            "schema.registry.url", SCHEMA_REGISTRY_URL
-                    )
-            )
-            .consumeSettings(
-                    Map.of("bootstrap.servers", "localhost:9093")
-            )
-            .timeout(Duration.ofSeconds(10));
+    private final KafkaProtocolBuilder kafkaProtocolRRAvro =
+            kafka().producerSettings(
+                            Map.of(
+                                    ProducerConfig.ACKS_CONFIG,
+                                    "1",
+                                    ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                                    "localhost:9093",
+                                    ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,
+                                    "org.apache.kafka.common.serialization.StringSerializer",
+                                    ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
+                                    "io.confluent.kafka.serializers.KafkaAvroSerializer",
+                                    // schema registry url is required for KafkaAvroSerializer and
+                                    // KafkaAvroDeserializer
+                                    "schema.registry.url",
+                                    SCHEMA_REGISTRY_URL))
+                    .consumeSettings(Map.of("bootstrap.servers", "localhost:9093"))
+                    .timeout(Duration.ofSeconds(10));
 
     // message
-    public static RequestReplyBuilder<?, ?> kafkaMessage = kafka("RequestReply").requestReply()
-            .requestTopic("ex.java.avrorr.t")
-            .replyTopic("ex.java.avrorr.t")
-            .send("key", ingredient(), String.class, GenericRecord.class, ser, de);
+    public static RequestReplyBuilder<?, ?> kafkaMessage =
+            kafka("RequestReply")
+                    .requestReply()
+                    .requestTopic("ex.java.avrorr.t")
+                    .replyTopic("ex.java.avrorr.t")
+                    .send("key", ingredient(), String.class, GenericRecord.class, ser, de);
 
     // simulation
     {
@@ -91,8 +98,7 @@ public class AvroClassWithRequestReplySimulation extends Simulation {
                 .protocols(kafkaProtocolRRAvro)
                 .assertions(
                         global().allRequests().count().is(1L),
-                        global().successfulRequests().percent().is(100.0)
-                );
+                        global().successfulRequests().percent().is(100.0));
     }
 
     private static Serializer<GenericRecord> serializer(SchemaRegistryClient client) {

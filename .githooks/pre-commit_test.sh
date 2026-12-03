@@ -68,14 +68,49 @@ for c in "$@"; do
 done
 exit $rc
 STUB
-# mvn and gradlew: their check fails while a .java or .kt file of the example has two spaces in a row
+# mvn -q -B spotless:check, run in the Java example: fails while a .java file under src has two spaces in a row.
+# mvn -q -B spotless:apply -DspotlessFiles=<regex>,...: formats the files whose absolute path matches one of them,
+# and fails on one that says SYNTAX.
 cat >"$tmp/bin/mvn" <<'STUB'
 #!/usr/bin/env bash
-! grep -rq '  ' src
+echo "mvn $*" >>"$SBT_LOG"
+case "$*" in
+  *spotless:check) ! grep -rq '  ' src ;;
+  *spotless:apply\ -DspotlessFiles=*)
+    args="$*"
+    patterns="${args##*-DspotlessFiles=}"
+    for f in $(find "$PWD/src" -type f); do
+      printf '%s\n' "$f" | grep -qE "$(printf '%s' "$patterns" | tr , '|')" || continue
+      grep -q SYNTAX "$f" && exit 1
+      out="$(sed 's/  */ /g' "$f")"
+      printf '%s\n' "$out" >"$f"
+    done ;;
+  *) exit 1 ;;
+esac
 STUB
+# gradlew -q spotlessCheck: the same rule for the Kotlin example's sources and build scripts.
+# gradlew -q spotlessApply -PspotlessIdeHook=<path>,...: formats exactly the named files.
 mkdir -p "$tmp/repo/examples/java/src" "$tmp/repo/examples/kotlin/src"
-cp "$tmp/bin/mvn" "$tmp/repo/examples/kotlin/gradlew"
+cat >"$tmp/repo/examples/kotlin/gradlew" <<'STUB'
+#!/usr/bin/env bash
+echo "gradlew $*" >>"$SBT_LOG"
+case "$*" in
+  *spotlessCheck) ! grep -rq '  ' src *.kts ;;
+  *spotlessApply\ -PspotlessIdeHook=*)
+    args="$*"
+    paths="${args##*-PspotlessIdeHook=}"
+    for f in $(printf '%s' "$paths" | tr , ' '); do
+      grep -q SYNTAX "$f" && exit 1
+      out="$(sed 's/  */ /g' "$f")"
+      printf '%s\n' "$out" >"$f"
+    done ;;
+  *) exit 1 ;;
+esac
+STUB
 printf '<project/>\n' >"$tmp/repo/examples/java/pom.xml"
+printf 'plugins {}\n' >"$tmp/repo/examples/kotlin/build.gradle.kts"
+printf 'class Kept {}\n' >"$tmp/repo/examples/java/src/Kept.java"
+printf 'val kept = 1\n' >"$tmp/repo/examples/kotlin/src/Kept.kt"
 chmod +x "$tmp/bin/shfmt" "$tmp/bin/sbt" "$tmp/bin/mvn" "$tmp/repo/examples/kotlin/gradlew"
 cp "$here/pre-commit" "$here/format-check" "$tmp/repo/.githooks/"
 chmod +x "$tmp/repo/.githooks/"*
@@ -208,21 +243,58 @@ commit
 check "file the formatter cannot read: refused" "$rc" 1
 reset
 
-for f in examples/java/src/Main.java examples/kotlin/src/Main.kt; do
-  mkdir -p "${f%/*}"
+for f in examples/java/src/Main.java examples/kotlin/src/Main.kt examples/kotlin/build.gradle.kts; do
+  n=${f##*/}
   printf 'a   b\n' >"$f"
   git add "$f"
   commit
-  check "unformatted ${f##*.}: refused" "$rc" 1
-  check "unformatted ${f##*.}: not changed" "$(git show ":$f")" 'a   b'
+  check "unformatted $n: committed" "$rc" 0
+  check "unformatted $n: formatted in the commit" "$(git show "HEAD:$f" 2>/dev/null)" 'a b'
+  check "unformatted $n: the working copy is the commit" "$(tracked_changes)" ""
   reset
-  mkdir -p "${f%/*}"
-  printf 'a b\n' >"$f"
+
+  printf 'p   q\n' >"$f"
+  git add "$f"
+  printf 'p   q\nnot staged\n' >"$f"
+  : >"$SBT_LOG"
+  commit
+  check "unformatted $n staged in part: refused" "$rc" 1
+  check "unformatted $n staged in part: the index is untouched" "$(git show ":$f")" 'p   q'
+  check "unformatted $n staged in part: the working copy is untouched" "$(cat "$f")" "$(printf 'p   q\nnot staged')"
+  check "unformatted $n staged in part: nothing is formatted" "$(grep -c 'Apply\|apply' "$SBT_LOG")" 0
+  reset
+
+  printf 'SYNTAX   x\n' >"$f"
   git add "$f"
   commit
-  check "formatted ${f##*.}: committed" "$rc" 0
+  check "$n the formatter cannot read: refused" "$rc" 1
+  check "$n the formatter cannot read: the index is untouched" "$(git show ":$f")" 'SYNTAX   x'
+  reset
+
+  printf 'c d\n' >"$f"
+  git add "$f"
+  commit
+  check "formatted $n: committed" "$rc" 0
   reset
 done
+
+for f in examples/java/src/Kept.java examples/kotlin/src/Kept.kt; do
+  printf 'one   five\n' >"$f"
+  : >"$SBT_LOG"
+  commit "$f"
+  check "commit <path> of unformatted ${f##*/}: refused" "$rc" 1
+  check "commit <path> of unformatted ${f##*/}: the working copy is untouched" "$(cat "$f")" 'one   five'
+  reset
+done
+
+mkdir -p src/main/java
+printf 'class   Api {}\n' >src/main/java/Api.java
+git add src/main/java/Api.java
+: >"$SBT_LOG"
+commit
+check "Java outside the examples: committed as it is" "$rc:$(git show HEAD:src/main/java/Api.java 2>/dev/null)" '0:class   Api {}'
+check "Java outside the examples: the example build is not asked" "$(grep -c '^mvn' "$SBT_LOG")" 0
+reset
 
 printf 'a   b\n' >only.sh
 git add only.sh

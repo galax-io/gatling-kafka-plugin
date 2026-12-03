@@ -13,16 +13,15 @@ import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 
 class BasicSimulation : Simulation() {
-
-    private val kafkaProtocol = kafka()
-        .producerSettings(
-            mapOf<String, Any>(
-                ProducerConfig.ACKS_CONFIG to "1",
-                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG to "localhost:9093",
-            )
-        )
-        .consumeSettings(mapOf<String, Any>("bootstrap.servers" to "localhost:9093"))
-        .timeout(Duration.ofSeconds(10))
+    private val kafkaProtocol =
+        kafka()
+            .producerSettings(
+                mapOf<String, Any>(
+                    ProducerConfig.ACKS_CONFIG to "1",
+                    ProducerConfig.BOOTSTRAP_SERVERS_CONFIG to "localhost:9093",
+                ),
+            ).consumeSettings(mapOf<String, Any>("bootstrap.servers" to "localhost:9093"))
+            .timeout(Duration.ofSeconds(10))
 
     private val c = AtomicInteger(0)
 
@@ -30,15 +29,17 @@ class BasicSimulation : Simulation() {
 
     private val headers: Headers = RecordHeaders().add("test-header", "test_value".toByteArray())
 
-    private val scn = scenario("Basic")
-        .feed(feeder)
-        .exec(
-            kafka("ReqRep").requestReply()
-                .requestTopic("ex.kotlin.basic.t")
-                .replyTopic("ex.kotlin.basic.t")
-                .send("#{kekey}", """{ "m": "dkf" }""", headers, String::class.java, String::class.java)
-                .check(jsonPath("\$.m").`is`("dkf"))
-        )
+    private val scn =
+        scenario("Basic")
+            .feed(feeder)
+            .exec(
+                kafka("ReqRep")
+                    .requestReply()
+                    .requestTopic("ex.kotlin.basic.t")
+                    .replyTopic("ex.kotlin.basic.t")
+                    .send("#{kekey}", """{ "m": "dkf" }""", headers, String::class.java, String::class.java)
+                    .check(jsonPath("\$.m").`is`("dkf")),
+            )
 
     init {
         setUp(scn.injectOpen(atOnceUsers(5)))
