@@ -125,7 +125,7 @@ jobs:
       - name: Check Formatting
         run: |
           sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll
-          (cd examples/scala && sbt scalafmtCheckAll scalafmtSbtCheck)
+          (cd examples/scala && sbt -batch --server scalafmtCheckAll scalafmtSbtCheck)
 
       - name: Check Formatting of the Java and Kotlin examples
         run: |
