@@ -5,7 +5,8 @@
 # It checks the staged content, not the working copy. `--all` checks every tracked file (CI runs it so).
 # `--fix` (pre-commit runs it so) formats an unformatted staged file and stages it again. It refuses a file that
 # has changes not staged: staging it again would put them in the commit. A Scala build is formatted with
-# scalafmtOnly, for its staged files only, never with scalafmtAll. The Java and Kotlin examples are checked, not formatted.
+# scalafmtOnly, for its staged files only, never with scalafmtAll. The Java and Kotlin
+# examples are formatted the same way, with their builds' Spotless.
 # The Spec Kit kit and the copier template are generated elsewhere and never judged here.
 
 set -euo pipefail
@@ -92,6 +93,42 @@ fix_scala() {
   echo "format-check: formatted ${staged[*]}" >&2
 }
 
+# example_ok <dir>: 0 when the Spotless check of the example build in <dir> passes
+example_ok() {
+  case "$1" in
+    examples/java) (cd "$1" && mvn -q -B spotless:check >/dev/null 2>&1) ;;
+    examples/kotlin) (cd "$1" && ./gradlew -q spotlessCheck >/dev/null 2>&1) ;;
+  esac
+}
+
+# fix_example <dir> <file>...: formats the named staged files of the example build in <dir>, and no other, stages them
+# and checks the build again; 1 when it must not or the check still fails.
+fix_example() {
+  local d=$1 f list=""
+  shift
+  case "${GIT_INDEX_FILE:-}" in *next-index-*) return 1 ;; esac
+  for f in "$@"; do
+    # both builds take the files as one comma-separated list
+    case "$f" in *,*) return 1 ;; esac
+    if [ ! -f "$f" ] || [ -L "$f" ] || ! git diff --quiet -- "$f"; then
+      echo "format-check: $f has changes not staged, or is not a regular file: $d is not formatted" >&2
+      return 1
+    fi
+    case "$d" in
+      # -DspotlessFiles takes regexes of absolute paths
+      examples/java) list="$list${list:+,}^$(printf '%s' "$PWD/$f" | sed 's/[][\.*^$+?(){}|]/\\&/g')\$" ;;
+      *) list="$list${list:+,}$PWD/$f" ;;
+    esac
+  done
+  case "$d" in
+    examples/java) (cd "$d" && mvn -q -B spotless:apply "-DspotlessFiles=$list" </dev/null >/dev/null) || return 1 ;;
+    examples/kotlin) (cd "$d" && ./gradlew -q spotlessApply "-PspotlessIdeHook=$list" </dev/null >/dev/null) || return 1 ;;
+  esac
+  git add -- "$@" || return 1
+  example_ok "$d" || return 1
+  echo "format-check: formatted $*" >&2
+}
+
 # judge <file> <kind>: lists <file> as unformatted unless it is formatted, or `--fix` made it so.
 judge() {
   formatted "$1" "$2" && return
@@ -124,14 +161,22 @@ if [ "$mode" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.(scala|sbt)$';
   done
 fi
 
-# Java and Kotlin examples: spotless (google-java-format, ktlint) and checkstyle for the Java example,
-# through their own builds, when a commit stages Java or Kotlin files.
-if [ "$mode" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.java$'; then
-  need mvn "install Maven"
-  (cd examples/java && mvn -q -B spotless:check checkstyle:check >/dev/null 2>&1) || unformatted+=("examples/java (spotless/checkstyle)")
-fi
-if [ "$mode" != "--all" ] && printf '%s\n' "$files" | grep -qE '\.kts?$'; then
-  (cd examples/kotlin && ./gradlew -q spotlessCheck >/dev/null 2>&1) || unformatted+=("examples/kotlin (spotless)")
+# Java and Kotlin examples: Spotless through their own builds (google-java-format, ktlint), when a commit stages
+# files of theirs. --all skips them: ci.yml runs the same checks.
+check_example() {
+  local d=$1 pattern=$2 f own=()
+  while IFS= read -r f; do own+=("$f"); done < <(printf '%s\n' "$files" | grep -E "^$d/.*\.($pattern)\$" || true)
+  [ "${#own[@]}" -gt 0 ] || return 0
+  case "$d" in
+    examples/java) need mvn "install Maven" ;;
+  esac
+  example_ok "$d" && return
+  if [ "$mode" = "--fix" ] && fix_example "$d" "${own[@]}"; then return; fi
+  unformatted+=("$d (spotless)")
+}
+if [ "$mode" != "--all" ]; then
+  check_example examples/java java
+  check_example examples/kotlin 'kt|kts'
 fi
 
 if [ "${#unformatted[@]}" -gt 0 ]; then

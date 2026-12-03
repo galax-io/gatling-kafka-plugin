@@ -15,6 +15,19 @@
 plugins {
     kotlin("jvm") version "2.0.21"
     id("io.gatling.gradle") version "3.13.5.4"
+    id("com.diffplug.spotless") version "8.12.0"
+}
+
+// ./gradlew spotlessApply formats, spotlessCheck verifies (CI and the pre-commit hook).
+spotless {
+    kotlin {
+        target("src/**/*.kt")
+        ktlint("1.8.0")
+    }
+    kotlinGradle {
+        target("*.gradle.kts")
+        ktlint("1.8.0")
+    }
 }
 
 repositories {
