@@ -1093,14 +1093,14 @@ sbt "Test / runMain org.galaxio.gatling.kafka.examples.ExampleCoverageCheck"
 
 ## Contributing
 
-Enable the shared git hook once per clone — `pre-commit` runs scalafmt and re-stages the files
-you touched, so CI's formatting gate never trips on you:
+Enable the shared git hook once per clone — `pre-commit` formats the files you staged and stages
+them again, so CI's formatting gate does not trip on them:
 
 ```bash
 ./scripts/install-hooks.sh
 ```
 
-Bypass it with `SKIP_SCALAFMT=1 git commit …` (or `git commit --no-verify`) when needed.
+Bypass it with `git commit --no-verify` when needed.
 
 Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org/) — release
 notes are generated from them.
