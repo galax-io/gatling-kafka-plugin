@@ -119,11 +119,13 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('examples/kotlin/**/*.kts', 'examples/kotlin/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      # The .githooks/pre-commit hook formats before every commit, so a plain
+      # The pre-commit hook (lefthook.yml) formats before every commit, so a plain
       # check is enough here — a failure means the hook was bypassed or never
       # installed (scripts/install-hooks.sh).
       - name: Check Formatting
-        run: sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll
+        run: |
+          sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll
+          (cd examples/scala && sbt -batch --server scalafmtCheckAll scalafmtSbtCheck)
 
       - name: Check Formatting of the Java and Kotlin examples
         run: |
