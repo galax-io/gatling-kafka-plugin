@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: spec-kit-core
   source: git:commands/speckit.git.feature.md
-  version: 1.0.9
+  version: 1.0.10
 ---
 
 # Create Feature Branch
