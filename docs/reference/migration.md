@@ -22,7 +22,7 @@ No changes to the Scala DSL, `javaapi` facade, protocol settings, or wire format
 
 ### Failure Messages Include Exception Types
 
-`KafkaRequestFailureMessages.failureCause` prefixes the exception's simple class name and appends `(caused by <CauseClass>: <causeMessage>)` when a cause is present:
+Failure messages prefix the exception's simple class name and append `(caused by <CauseClass>: <causeMessage>)` when a cause is present:
 
 | Path | Before `2.1.0` | `2.1.0` and later |
 |---|---|---|

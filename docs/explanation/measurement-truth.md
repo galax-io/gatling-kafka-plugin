@@ -23,18 +23,18 @@ Note that Gatling's `global.responseTime` aggregates all samples regardless of r
 
 In Gatling OSS, `StatsEngine.logResponse` accepts a `responseCode` parameter alongside the error message, but its file serializer persists only groups, request name, timestamps, status, and message; the console histogram and HTML error table also key strictly on the message text. Any error category placed in `responseCode` was silently dropped before reaching any report.
 
-Formatting exceptions through `KafkaRequestFailureMessages.failureCause` (`<ExceptionType>: <message> (caused by <CauseType>: <causeMessage>)`) ensures that a broker timeout, a SASL authentication failure, and an ACL rejection appear as distinct rows in Gatling's error summary instead of collapsing into one generic consumer or send error. The older `SendFailed.errorType` field is retained only as a deprecated binary-compatibility stub on the `2.x` line.
+Formatting exceptions as `<ExceptionType>: <message> (caused by <CauseType>: <causeMessage>)` ensures that a broker timeout, a SASL authentication failure, and an ACL rejection appear as distinct rows in Gatling's error summary instead of collapsing into one generic consumer or send error. The older `SendFailed.errorType` field is retained only as a deprecated binary-compatibility stub on the `2.x` line.
 
 ## Why missing consumer `bootstrap.servers` fails before the run starts
 
 A request-reply scenario whose protocol has no `bootstrap.servers` in its consumer settings can never receive a reply. Failing each request at runtime produced thousands of zero-millisecond KOs for a static configuration error that no virtual user could ever recover from.
 
-Checking `components.trackersPool` during `KafkaRequestReplyAction` initialization (when Gatling materializes scenarios) stops misconfigured simulations immediately while leaving produce-only scenarios (`kafka.properties(...)`) unaffected. Because Gatling executes `before {}` hooks before scenario materialization and skips `after {}` if materialization throws, simulations that allocate external containers in `before {}` should guard cleanup explicitly.
+Validating consumer settings during request-reply initialization (when Gatling materializes scenarios) stops misconfigured simulations immediately while leaving produce-only scenarios (`kafka.properties(...)`) unaffected. Because Gatling executes `before {}` hooks before scenario materialization and skips `after {}` if materialization throws, simulations that allocate external containers in `before {}` should guard cleanup explicitly.
 
 ## Why uncorrelatable replies qualify timeouts without a count
 
 When a service replies with a tombstone (`value == null`) while the simulation uses `.matchByValue`, the reply arrives on Kafka, yields `null` from `KafkaValueMatcher`, and cannot be matched to any pending request. Without additional context, the resulting `Reply timeout after N ms` looks identical to an unresponsive service.
 
-Setting a boolean flag (`sawUncorrelatableReply`) on `KafkaMessageTracker` allows subsequent timeouts on that channel to mention that uncorrelatable replies arrived on the reply topic and suggest remediation derived from the active matcher. The message intentionally omits the exact count of uncorrelatable replies because Gatling groups its error table by exact message text—including a changing counter would split one error row into hundreds of single-count rows. The running count is written to the `WARN` log instead.
+Tracking a boolean flag (rather than a counter in the error message) on the reply tracker allows subsequent timeouts on that channel to mention that uncorrelatable replies arrived on the reply topic and suggest remediation derived from the active matcher. The message intentionally omits the exact count of uncorrelatable replies because Gatling groups its error table by exact message text—including a changing counter would split one error row into hundreds of single-count rows. The running count is written to the `WARN` log instead.
 
 For steps to act on these signals, see [How to diagnose request-reply timeouts, rejections, and offset issues](../how-to/troubleshoot-failures.md).

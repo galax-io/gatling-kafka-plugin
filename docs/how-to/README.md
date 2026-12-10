@@ -7,7 +7,7 @@ Task-oriented recipes for configuring, running, and debugging `gatling-kafka-plu
 Get the plugin into your project and exercise the local Compose stand and multi-language example builds:
 
 - [How to install gatling-kafka-plugin in your build](install-plugin.md) — dependency snippets for sbt, Gradle, and Maven, plus optional `avro4s` and Confluent Schema Registry setup.
-- [How to run the local Kafka stand and example projects](run-local-kafka-and-examples.md) — launch `docker-compose.kafka.yml`, publish locally via `publishM2`, run all example suites, and execute formatting/coverage checks.
+- [How to run the local Kafka stand and example projects](run-local-kafka-and-examples.md) — launch `docker-compose.kafka.yml`, publish locally via `publishM2`, and run all example suites.
 
 ## Authoring simulations
 

@@ -1,6 +1,6 @@
 # How to run the local Kafka stand and example projects
 
-Start the repository's Docker Compose stack, publish the plugin locally, and run the Scala, Java, and Kotlin example projects or repository verification checks.
+Start the repository's Docker Compose stack, publish the plugin locally, and run the Scala, Java, and Kotlin example projects.
 
 ## Start and stop the local Kafka stand
 
@@ -35,40 +35,3 @@ Each directory under `examples/` is an independent consumer project using the pu
    ```
 
 Do not try to run the Java or Kotlin examples from the root `sbt` build; Gatling's sbt plugin only supports Scala simulations.
-
-## Run repository tests and formatting gates
-
-Enable the shared pre-commit hook once per clone:
-
-```bash
-./scripts/install-hooks.sh
-```
-
-Run checks manually:
-
-- **Compile, format checks, and Testcontainers unit/integration tests** (no Compose stack needed, requires Docker for Testcontainers):
-
-  ```bash
-  sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll compile test
-  ```
-
-- **Check example coverage and topic contract** (no broker needed):
-
-  ```bash
-  sbt "Test / runMain org.galaxio.gatling.kafka.examples.ExampleCoverageCheck"
-  ```
-
-- **Run the plugin's own Gatling test simulations** (requires the Docker Compose stack):
-
-  ```bash
-  sbt "Gatling / test"
-  ```
-
-- **Format source files before pushing**:
-
-  ```bash
-  sbt scalafmtAll scalafmtSbt javafmtAll
-  (cd examples/scala && sbt scalafmtAll scalafmtSbt)
-  mvn -f examples/java/pom.xml spotless:apply
-  (cd examples/kotlin && ./gradlew spotlessApply)
-  ```

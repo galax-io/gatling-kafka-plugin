@@ -1,6 +1,6 @@
 # Configuration, Runtime & Compatibility Reference
 
-Versions, dependency coordinates, protocol property injection, runtime defaults, failure strings, and local broker configuration derived from `build.sbt`, `project/Dependencies.scala`, `docker-compose.kafka.yml`, and `src/main/`.
+Versions, dependency coordinates, protocol property injection, runtime defaults, failure strings, and local Docker Compose broker configuration.
 
 ## Compatibility & Versions
 
@@ -18,7 +18,7 @@ Versions, dependency coordinates, protocol property injection, runtime defaults,
 
 ### Declared Dependency Versions (`main`)
 
-Defined in `build.sbt`, `project/Dependencies.scala`, `project/build.properties`, and `examples/`:
+Declared dependencies and compatible tool versions for the `2.x` line:
 
 | Artifact / Tool | Version | Scope / Role |
 |---|---|---|
@@ -30,10 +30,9 @@ Defined in `build.sbt`, `project/Dependencies.scala`, `project/build.properties`
 | `com.sksamuel.avro4s:avro4s-core_2.13` | `4.1.2` | `provided` (optional, Maven Central) |
 | `io.confluent:kafka-avro-serializer` | `7.9.10` | `provided` (optional, `https://packages.confluent.io/maven/`) |
 | `io.confluent:kafka-streams-avro-serde` | `7.9.10` | `provided` (optional, `https://packages.confluent.io/maven/`) |
-| `sbt` (plugin build) | `2.0.12` | Build tool |
 | `gradle` (`examples/kotlin` wrapper) | `8.12` | Matches `io.gatling.gradle` `3.13.5.4` |
 
-**POM publication contract**: `build.sbt` (`checkPublishedPom`) enforces that inherited (`compile`/`runtime`) scopes contain only `org.scala-lang:scala-library`, `org.apache.kafka:kafka-clients`, and `org.apache.avro:avro`, with no `io.confluent` or `-ce`/`-ccs` coordinates.
+**Published POM dependencies**: Inherited (`compile`/`runtime`) scopes contain only `org.scala-lang:scala-library`, `org.apache.kafka:kafka-clients`, and `org.apache.avro:avro`, with no `io.confluent` or `-ce`/`-ccs` coordinates.
 
 ---
 
@@ -45,11 +44,11 @@ Configured via `kafka.properties(...)` or `kafka.producerSettings(...)`:
 
 | Property | Behavior |
 |---|---|
-| `bootstrap.servers` | Required. Throws `IllegalArgumentException("Producer settings don't set the required 'bootstrap.servers' parameter")` if absent when `KafkaComponents` initializes. |
+| `bootstrap.servers` | Required. Throws `IllegalArgumentException("Producer settings don't set the required 'bootstrap.servers' parameter")` if absent when the protocol initializes. |
 | `key.serializer` | Forced to `org.apache.kafka.common.serialization.ByteArraySerializer` by `KafkaProtocolBuilder.build`. |
 | `value.serializer` | Forced to `org.apache.kafka.common.serialization.ByteArraySerializer` by `KafkaProtocolBuilder.build`. |
 
-Shared `KafkaSender` instances are keyed by a sorted key=value fingerprint of `producerProperties` and closed on `actorSystem.registerOnTermination`.
+Shared producer instances are reused for identical `producerProperties` and closed on simulation shutdown.
 
 ### Consumer Settings
 
@@ -57,14 +56,14 @@ Configured via `.consumeSettings(...)` (required for request-reply):
 
 | Property | Default when absent | Behavior |
 |---|---|---|
-| `bootstrap.servers` | *(none)* | Required by `KafkaRequestReplyAction` at scenario materialization; throws `IllegalArgumentException` if missing. |
-| `group.id` | `gatling-kafka-test-<uuid>` | Generated per `KafkaMessageTrackerPool` instance when omitted. |
+| `bootstrap.servers` | *(none)* | Required for request-reply actions at scenario materialization; throws `IllegalArgumentException` if missing. |
+| `group.id` | `gatling-kafka-test-<uuid>` | Generated per shared reply consumer instance when omitted. |
 | `auto.offset.reset` | `latest` | Injected by `KafkaProtocolBuilder.build` when absent. |
 | `enable.auto.commit` | `true` | Injected by `KafkaProtocolBuilder.build` when absent. |
 | `key.deserializer` | `org.apache.kafka.common.serialization.ByteArrayDeserializer` | Forced by `KafkaProtocolBuilder.build`. |
 | `value.deserializer` | `org.apache.kafka.common.serialization.ByteArrayDeserializer` | Forced by `KafkaProtocolBuilder.build`. |
 
-Shared `KafkaMessageTrackerPool` instances are keyed by a sorted key=value fingerprint of `consumerProperties`.
+Shared reply consumers are reused for identical `consumerProperties`.
 
 ---
 
@@ -73,23 +72,21 @@ Shared `KafkaMessageTrackerPool` instances are keyed by a sorted key=value finge
 | Parameter | Value | Where applied |
 |---|---|---|
 | Default protocol timeout | `60.seconds` | `KafkaProtocolBuilder.properties`, `withDefaultTimeout` |
-| `DynamicKafkaConsumer` poll timeout | `1000 ms` | `DynamicKafkaConsumer.run` |
-| `DynamicKafkaConsumer` idle backoff | `1000 ms` | `DynamicKafkaConsumer.idleBackoffMillis` |
-| `DynamicKafkaConsumer` fetch-position pass budget | `10000 ms` | `DynamicKafkaConsumer.positionTimeoutMillis` (total across all assigned partitions) |
-| Tracker timeout scan interval | `1000 ms` | `KafkaMessageTracker.triggerPeriodicTimeoutScan` |
-| Tracker pool idle sweep interval | `1000 ms` | `KafkaMessageTrackerPool.idleSweepIntervalMillis` |
-| Idle reply-channel grace period | `30000 ms` | `KafkaMessageTrackerPool.defaultIdleGraceMillis` |
-| Shutdown executor drain timeout | `5000 ms` | `KafkaMessageTrackerPool.setupDrainTimeoutMillis` |
+| Reply consumer poll timeout | `1000 ms` | Shared `DynamicKafkaConsumer` poll loop |
+| Reply consumer idle backoff | `1000 ms` | Shared `DynamicKafkaConsumer` when no topics are subscribed |
+| Fetch-position pass budget | `10000 ms` | Readiness check across all assigned partitions |
+| Reply-timeout scan interval | `1000 ms` | Periodic timeout check per active reply channel |
+| Idle reply-channel sweep interval | `1000 ms` | Background sweep checking for idle reply channels |
+| Idle reply-channel grace period | `30000 ms` | Grace period after the last in-flight request completes before unsubscribing |
+| Shutdown executor drain timeout | `5000 ms` | Executor drain wait during simulation shutdown |
 | Schema Registry client cache capacity | `16` | `ConfluentSerdes.schemaRegistrySerde` |
-| JSON streaming threshold | `200,000 bytes` | `KafkaMessagePreparer.CharsParsingThreshold` |
+| JSON streaming threshold | `200,000 bytes` | Payload size above which `jsonPath` / `jmesPath` parse via streaming |
 
 ---
 
 ## Failure Reporting & Rejected Request Names
 
-Defined in `org.galaxio.gatling.kafka.actions.KafkaRequestFailureMessages` and `KafkaMessageTracker`.
-
-### Exception Formatting (`failureCause`)
+### Exception Formatting
 
 Messages are formatted as `<SimpleClassName>: <message>` (trailing `$` stripped; falls back to full class name if simple name is empty; omits `: <message>` if null or blank). When `getCause` is non-null and distinct from the outer exception, appends ` (caused by <SimpleClassName>: <causeMessage>)`.
 
@@ -111,8 +108,8 @@ The `[rejected: ...]` suffix pattern is reserved; simulations should not declare
 |---|---|
 | Missing consumer `bootstrap.servers` on request-reply | `Request-reply requires consumer settings with a 'bootstrap.servers' entry: ...` |
 | Missing producer `bootstrap.servers` | `Producer settings don't set the required 'bootstrap.servers' parameter` |
-| Produce-only send failure | `Failed to send request to Kafka broker: <failureCause>` |
-| Consumer failure broadcast | `Consumer failure: <failureCause>` |
+| Produce-only send failure | `Failed to send request to Kafka broker: <ExceptionType>: <message>` |
+| Consumer failure broadcast | `Consumer failure: <ExceptionType>: <message>` |
 | Reply timeout (no uncorrelatable replies seen) | `Reply timeout after <ms> ms` |
 | Reply timeout (uncorrelatable replies observed on topic) | `Reply timeout after <ms> ms. Replies also arrived on this reply topic that <MatcherName> could not read a correlation id from, ...` |
 | In-flight correlation id collision | `Match id reused while a request was still in flight on it (<bytes>); ...` |
@@ -122,10 +119,10 @@ The `[rejected: ...]` suffix pattern is reserved; simulations should not declare
 
 ---
 
-## Logging (`KafkaLogging`)
+## Logging
 
-- `DEBUG`: logs record send/receive summaries with `describeBytes(key)` (UTF-8 printable text length and escaped preview, `"null"` when `null`, or `bytes(len=N,hex=...)` capped at 24 bytes for binary data).
-- `TRACE`: logs full `describeMessage` including topics, key, value, and header count.
+- `DEBUG`: logs record send/receive summaries with a formatted key preview (UTF-8 printable text length and escaped preview, `"null"` when `null`, or `bytes(len=N,hex=...)` capped at 24 bytes for binary data).
+- `TRACE`: logs full `KafkaProtocolMessage` details including `producerTopic`, `consumerTopic`, key, value, and header count.
 - `WARN`: logs uncorrelatable replies (`No correlation id in reply #<count>: <matcher> could not read one from key=... value=...`) and late delivery failures after timeout.
 
 ---
