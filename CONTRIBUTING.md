@@ -6,12 +6,13 @@ Thank you for contributing to `gatling-kafka-plugin`.
 
 - Java 17+
 - `sbt`
+- `lefthook` and `shfmt` (used by the shared pre-commit hook to format staged files)
 - Docker (required for Testcontainers integration tests and the local Kafka Compose stack)
-- Maven and Gradle (if modifying or running the Java and Kotlin example projects)
+- Maven (if modifying or running the Java example project; the Kotlin example uses the included `./gradlew` wrapper in `examples/kotlin`)
 
 ## Setup
 
-Install the shared pre-commit hook once per clone so staged Scala, sbt, Java, and example files are formatted automatically via [lefthook](https://lefthook.dev):
+Install the shared pre-commit hook once per clone so staged Scala, sbt, Java, Kotlin, and shell files are formatted automatically via [lefthook](https://lefthook.dev):
 
 ```bash
 ./scripts/install-hooks.sh

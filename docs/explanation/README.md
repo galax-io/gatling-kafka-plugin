@@ -6,7 +6,7 @@ Architectural background and design rationale for `gatling-kafka-plugin`. These 
 
 Understand the plugin's component boundaries, request-reply ordering guarantees, and correlation invariants:
 
-- [About the architecture](architecture.md) — C4 System Context diagram, layer separation across `KafkaSender`, `KafkaMessageTrackerPool`, `KafkaMessageTracker`, and `DynamicKafkaConsumer`, and the single wire model.
+- [About the architecture](architecture.md) — C4 System Context diagram, layer separation across `KafkaSender`, `KafkaMessageTrackerPool`, `KafkaMessageTracker`, and the shared reply consumer, and the single wire model.
 - [About request-reply lifecycle and correlation](request-reply-and-correlation.md) — why requests register before sending, how fetch-position resolution prevents lost replies, why `null` differs from empty arrays, and how idle channels are swept.
 
 ## Reporting and dependencies

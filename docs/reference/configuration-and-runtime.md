@@ -30,6 +30,7 @@ Declared dependencies and compatible tool versions for the `2.x` line:
 | `com.sksamuel.avro4s:avro4s-core_2.13` | `4.1.2` | `provided` (optional, Maven Central) |
 | `io.confluent:kafka-avro-serializer` | `7.9.10` | `provided` (optional, `https://packages.confluent.io/maven/`) |
 | `io.confluent:kafka-streams-avro-serde` | `7.9.10` | `provided` (optional, `https://packages.confluent.io/maven/`) |
+| `sbt` | `2.0.12` | Required for `sbt publishM2` when building from source |
 | `gradle` (`examples/kotlin` wrapper) | `8.12` | Matches `io.gatling.gradle` `3.13.5.4` |
 
 **Published POM dependencies**: Inherited (`compile`/`runtime`) scopes contain only `org.scala-lang:scala-library`, `org.apache.kafka:kafka-clients`, and `org.apache.avro:avro`, with no `io.confluent` or `-ce`/`-ccs` coordinates.
@@ -72,8 +73,8 @@ Shared reply consumers are reused for identical `consumerProperties`.
 | Parameter | Value | Where applied |
 |---|---|---|
 | Default protocol timeout | `60.seconds` | `KafkaProtocolBuilder.properties`, `withDefaultTimeout` |
-| Reply consumer poll timeout | `1000 ms` | Shared `DynamicKafkaConsumer` poll loop |
-| Reply consumer idle backoff | `1000 ms` | Shared `DynamicKafkaConsumer` when no topics are subscribed |
+| Reply consumer poll timeout | `1000 ms` | Shared reply consumer poll loop |
+| Reply consumer idle backoff | `1000 ms` | Shared reply consumer when no topics are subscribed |
 | Fetch-position pass budget | `10000 ms` | Readiness check across all assigned partitions |
 | Reply-timeout scan interval | `1000 ms` | Periodic timeout check per active reply channel |
 | Idle reply-channel sweep interval | `1000 ms` | Background sweep checking for idle reply channels |
@@ -109,7 +110,7 @@ The `[rejected: ...]` suffix pattern is reserved; simulations should not declare
 | Missing consumer `bootstrap.servers` on request-reply | `Request-reply requires consumer settings with a 'bootstrap.servers' entry: ...` |
 | Missing producer `bootstrap.servers` | `Producer settings don't set the required 'bootstrap.servers' parameter` |
 | Produce-only send failure | `Failed to send request to Kafka broker: <ExceptionType>: <message>` |
-| Consumer failure broadcast | `Consumer failure: <ExceptionType>: <message>` |
+| Consumer failure broadcast | `Consumer failure: <ExceptionType>: <message>` (with `(caused by ...)` when wrapped) |
 | Reply timeout (no uncorrelatable replies seen) | `Reply timeout after <ms> ms` |
 | Reply timeout (uncorrelatable replies observed on topic) | `Reply timeout after <ms> ms. Replies also arrived on this reply topic that <MatcherName> could not read a correlation id from, ...` |
 | In-flight correlation id collision | `Match id reused while a request was still in flight on it (<bytes>); ...` |
@@ -121,7 +122,7 @@ The `[rejected: ...]` suffix pattern is reserved; simulations should not declare
 
 ## Logging
 
-- `DEBUG`: logs record send/receive summaries with a formatted key preview (UTF-8 printable text length and escaped preview, `"null"` when `null`, or `bytes(len=N,hex=...)` capped at 24 bytes for binary data).
+- `DEBUG`: logs record send/receive summaries with a formatted key (`text(utf-8,len=N,"...")` with printable UTF-8 text logged in full after escaping, `null` when absent, `bytes(len=0)` for empty byte arrays, or `bytes(len=N,hex=...)` capped at 24 bytes for binary data).
 - `TRACE`: logs full `KafkaProtocolMessage` details including `producerTopic`, `consumerTopic`, key, value, and header count.
 - `WARN`: logs uncorrelatable replies (`No correlation id in reply #<count>: <matcher> could not read one from key=... value=...`) and late delivery failures after timeout.
 

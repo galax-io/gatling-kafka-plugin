@@ -32,15 +32,15 @@ To keep failures attributable and each layer independently testable against a re
 - **Protocol and DSL layer** (`KafkaProtocolBuilder`, `KafkaRequestBuilderBase`, and the `javaapi` facade) validates configuration shape at build time and compiles requests into `KafkaAttributes`.
 - **`KafkaSender`** wraps `KafkaProducer[Array[Byte], Array[Byte]]` and reports broker acknowledgements or delivery failures via callbacks.
 - **`KafkaMessageTrackerPool` and `KafkaMessageTracker`** manage reply channels keyed by `(consumerTopic, KafkaMatcher)` and correlate in-flight requests inside Gatling actors.
-- **`DynamicKafkaConsumer`** owns a single `KafkaConsumer[Array[Byte], Array[Byte]]` per distinct consumer configuration, dynamically adjusting topic subscriptions and resolving partition fetch positions without blocking virtual users.
+- **Shared reply consumer** owns a single `KafkaConsumer[Array[Byte], Array[Byte]]` per distinct consumer configuration, dynamically adjusting topic subscriptions and resolving partition fetch positions without blocking virtual users.
 
-Combining consumer polling and correlation state into a single class would couple Kafka's single-threaded `KafkaConsumer` rules with Gatling's actor mailbox lifecycle. Keeping `DynamicKafkaConsumer` focused purely on subscription, polling, and readiness allows the tracker pool to coordinate multiple topics and matchers concurrently without holding locks across network polls.
+Combining consumer polling and correlation state into a single class would couple Kafka's single-threaded `KafkaConsumer` rules with Gatling's actor mailbox lifecycle. Keeping the shared reply consumer focused purely on subscription, polling, and readiness allows the tracker pool to coordinate multiple topics and matchers concurrently without holding locks across network polls.
 
 ## Why one wire model and one matching contract
 
 Every record sent or received by the plugin is represented by `KafkaProtocolMessage`, which carries raw `Array[Byte]` fields for `key` and `value`, `producerTopic`, `consumerTopic`, and optional `Headers`. Serialization happens at the action boundary (`KafkaAction`) before a record enters `KafkaSender`, and deserialization for checks happens inside check preparers or `AvroBodyCheckBuilder` after a `KafkaProtocolMessage` arrives.
 
-Using raw byte arrays at the core eliminates serializer coupling inside `KafkaSender` and `DynamicKafkaConsumer`: the protocol always forces `ByteArraySerializer` and `ByteArrayDeserializer` on the underlying Kafka clients regardless of whether the simulation sends strings, primitives, JSON, or Avro.
+Using raw byte arrays at the core eliminates serializer coupling inside `KafkaSender` and the shared reply consumer: the protocol always forces `ByteArraySerializer` and `ByteArrayDeserializer` on the underlying Kafka clients regardless of whether the simulation sends strings, primitives, JSON, or Avro.
 
 Similarly, `KafkaMatcher` is the single correlation contract across all three matching modes (`KafkaKeyMatcher`, `KafkaValueMatcher`, and `KafkaMessageMatcher`). Extending one contract rather than introducing separate key, value, and header tracker types keeps correlation uniform in `KafkaMessageTracker` and allows `KafkaMessageTrackerPool` to share one consumer across scenarios that correlate differently on the same broker.
 

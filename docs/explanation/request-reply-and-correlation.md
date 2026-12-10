@@ -6,11 +6,11 @@ Why request-reply registers before sending, resolves fetch positions before repo
 
 Earlier versions of the plugin tracked replies with Kafka Streams. That forced every simulation to configure Streams-specific properties such as `application.id` and `default.key.serde` / `default.value.serde`, pulled `kafka-streams-scala` into the dependency graph, and coupled simple reply listening to Streams topology startup and state management.
 
-Moving reply tracking to a plain `KafkaConsumer` wrapped by `DynamicKafkaConsumer` removed the Streams dependency entirely and aligned configuration with standard Kafka consumer properties (`group.id`, `auto.offset.reset`, `enable.auto.commit`). One shared consumer per distinct consumer configuration also avoids spawning a dedicated consumer thread and TCP connections for every reply topic or virtual user.
+Moving reply tracking to a plain `KafkaConsumer` managed by the plugin's shared reply consumer removed the Streams dependency entirely and aligned configuration with standard Kafka consumer properties (`group.id`, `auto.offset.reset`, `enable.auto.commit`). One shared consumer per distinct consumer configuration also avoids spawning a dedicated consumer thread and TCP connections for every reply topic or virtual user.
 
 ## Why pending requests register before the producer sends
 
-In an asynchronous request-reply system, sending the record first and registering the correlation id inside the producer's acknowledgement callback introduces a race condition under load. A fast responder can consume the request and publish a reply before the producer's I/O callback finishes running on the sender thread. When that happens, `DynamicKafkaConsumer` polls the reply, broadcasts it to `KafkaMessageTracker`, finds no pending entry, and silently drops it—causing the request to fail later with a reply timeout even though the system under test answered promptly.
+In an asynchronous request-reply system, sending the record first and registering the correlation id inside the producer's acknowledgement callback introduces a race condition under load. A fast responder can consume the request and publish a reply before the producer's I/O callback finishes running on the sender thread. When that happens, the shared reply consumer polls the reply, broadcasts it to `KafkaMessageTracker`, finds no pending entry, and silently drops it—causing the request to fail later with a reply timeout even though the system under test answered promptly.
 
 `KafkaRequestReplyAction` reverses that sequence:
 
@@ -24,7 +24,7 @@ Because registration happens before the record reaches the broker, a reply canno
 
 Subscribing to a topic and receiving a partition assignment in Kafka's rebalance listener is not enough to guarantee that newly produced replies will be seen. Under the plugin's `auto.offset.reset = latest` default, Kafka does not resolve a newly assigned partition's initial fetch position (`ListOffsets`) until the consumer polls or queries `position(...)`. If a request is sent the instant `onPartitionsAssigned` fires, the producer and responder can complete a round trip before the consumer resolves its `latest` offset, placing the reply *before* the resolved log-end offset and skipping it.
 
-`DynamicKafkaConsumer` therefore resolves `consumer.position(tp, ...)` across every assigned partition before completing the readiness future—bounded by a single shared 10-second pass budget so wide topics do not multiply into `max.poll.interval.ms` evictions. Resolving the whole assignment rather than only newly awaited topics matters because calling `subscribe(...)` with an updated topic set triggers eager re-assignment of existing partitions as well.
+The shared reply consumer therefore resolves `consumer.position(tp, ...)` across every assigned partition before marking the topic ready—bounded by a single shared 10-second pass budget so wide topics do not multiply into `max.poll.interval.ms` evictions. Resolving the whole assignment rather than only newly awaited topics matters because calling `subscribe(...)` with an updated topic set triggers eager re-assignment of existing partitions as well.
 
 ## Why `null` correlation ids and `null` keys are never replaced with empty arrays
 
@@ -35,7 +35,7 @@ Treating an absent byte array (`null`) as equivalent to `Array.emptyByteArray` c
 
 By preserving `null` and explicitly rejecting requests whose `KafkaMatcher.requestMatch` returns `null`, the plugin prevents cross-user misattribution. On the receive side, `KafkaMessageTracker` compares correlation byte arrays by content (using `java.util.Arrays.hashCode` and `java.util.Arrays.equals`) so `null` and `Array.emptyByteArray` never collide, while avoiding Base64 allocation on every message.
 
-Additionally, each in-flight registration carries a unique monotonic token alongside its correlation id. If a feeder reuses a fixed key across iterations and a late delivery failure arrives after an earlier request finished and another request took the same key, the token prevents the late failure from cancelling the wrong in-flight request.
+Additionally, each in-flight registration carries a monotonic per-action registration token alongside its correlation id. If a feeder reuses a fixed key across iterations and a late delivery failure arrives after an earlier request finished and another request took the same key, the token prevents the late failure from cancelling the wrong in-flight request.
 
 ## Why idle reply channels use a grace period instead of immediate release
 

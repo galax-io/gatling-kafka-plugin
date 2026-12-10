@@ -29,7 +29,7 @@ Formatting exceptions as `<ExceptionType>: <message> (caused by <CauseType>: <ca
 
 A request-reply scenario whose protocol has no `bootstrap.servers` in its consumer settings can never receive a reply. Failing each request at runtime produced thousands of zero-millisecond KOs for a static configuration error that no virtual user could ever recover from.
 
-Validating consumer settings during request-reply initialization (when Gatling materializes scenarios) stops misconfigured simulations immediately while leaving produce-only scenarios (`kafka.properties(...)`) unaffected. Because Gatling executes `before {}` hooks before scenario materialization and skips `after {}` if materialization throws, simulations that allocate external containers in `before {}` should guard cleanup explicitly.
+Checking that consumer `bootstrap.servers` is set during request-reply initialization (when Gatling materializes scenarios) stops misconfigured simulations immediately while leaving produce-only scenarios (`kafka.properties(...)`) unaffected. Because Gatling executes `before {}` hooks before scenario materialization and skips `after {}` if materialization throws, simulations that allocate external containers in `before {}` should guard cleanup explicitly.
 
 ## Why uncorrelatable replies qualify timeouts without a count
 
