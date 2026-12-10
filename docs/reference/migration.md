@@ -1,0 +1,112 @@
+# Migration Guide Reference
+
+Version-by-version upgrade paths and breaking or behavioral changes across `gatling-kafka-plugin` release lines.
+
+## Supported Upgrade Paths
+
+| Current line | Target line | Summary |
+|---|---|---|
+| `0.22.x` / RC | `1.0.0` | Remove protocol-level `.topic(...)` calls; set topic on each request builder. Remove `messageCheck`. |
+| `0.20.3` | `1.0.x` | Move from Gatling `3.11.5` to `3.13.x`, update request-reply consumer settings, refresh examples. |
+| `0.21.x` | `1.0.x` | Stay on Gatling `3.13.x`, review request-reply defaults and DSL surface. |
+| `0.20.x` or older | `1.0.x` | Full refresh: consume-only (`consumeFrom`, `consumeAny`, `keyForTracking`, `saveAs`), per-action matchers (`requestMatchBy`, `replyMatchBy`), and ScalaPB helpers (`KafkaProtobufDsl`, `protobufBody`) are absent. |
+| `1.0.x` – `1.2.x` | `1.3.x` | Build-file only: Schema Registry Avro users must declare `io.confluent` artifacts and resolver with `kafka-clients` exclusion. |
+| `1.3.x` | `2.0.0` | Source-breaking removals of non-working or unreachable APIs (`send(...)` without topic, `kafka-streams-scala` transitive dep, `responseCode`, `RequestBuilder` trait, `LazyGenericAvroSerde`). |
+| `2.0.x` | `2.1.0` | No source break. Failure messages include exception types, and pre-broker rejections report under `<name> [rejected: ...]`. |
+
+---
+
+## Upgrading to `2.1.0`
+
+No changes to the Scala DSL, `javaapi` facade, protocol settings, or wire formats. Four behavioral/reporting changes apply:
+
+### Failure Messages Include Exception Types
+
+`KafkaRequestFailureMessages.failureCause` prefixes the exception's simple class name and appends `(caused by <CauseClass>: <causeMessage>)` when a cause is present:
+
+| Path | Before `2.1.0` | `2.1.0` and later |
+|---|---|---|
+| Request-reply delivery or reply-channel failure | `Expiring 1 record(s) for t-0` | `TimeoutException: Expiring 1 record(s) for t-0` |
+| Produce-only send failure | `Failed to send request to Kafka broker: Expiring 1 record(s) for t-0` | `Failed to send request to Kafka broker: TimeoutException: Expiring 1 record(s) for t-0` |
+| Consumer failure | `Consumer failure: <text>` (or `Consumer failure: null`) | `Consumer failure: IllegalStateException: Kafka consumer failed... (caused by ...)` |
+
+Any simulation or log parser matching exact failure strings must account for the `<ExceptionType>: ` prefix.
+
+### `KafkaMessageTracker.SendFailed.errorType` Deprecated
+
+- `errorType: Option[String] = None` is ignored and always carries `None`; failure types now travel in `errorMessage`.
+- The field remains present on the `SendFailed` case class for binary compatibility in `2.x`.
+
+### Pre-Broker Rejections Use Derived Request Names
+
+Requests rejected before reaching the broker report under a derived name and do not record into enclosing group response-time timings:
+
+| Rejection condition | Reported request name |
+|---|---|
+| `KafkaMatcher.requestMatch` returned `null` | `<your name> [rejected: no correlation id]` |
+| Reply channel acquisition failed or timed out | `<your name> [rejected: no reply channel]` |
+| Producer delivery failed | `<your name> [rejected: not delivered]` |
+
+- `global.failedRequests` and `global.allRequests` counts remain unchanged, and `global.responseTime` still includes all samples.
+- `details("<your name>").failedRequests` no longer includes these rejections; assert against `details("<your name> [rejected: ...]")` instead.
+- Request names ending in `[rejected: ...]` are reserved.
+- Reply timeouts continue to report under `<your name>`.
+
+### Missing Consumer `bootstrap.servers` Fails at Materialization
+
+If a scenario contains a request-reply action and its protocol lacks `bootstrap.servers` in consumer settings, `KafkaRequestReplyAction` throws `IllegalArgumentException` during scenario materialization (after `before {}` hooks run and before `after {}` is reached). Produce-only protocols (`kafka.properties(...)`) without request-reply actions are unaffected.
+
+### Reply Timeouts Qualify Uncorrelatable Replies
+
+If at least one reply arrived on the reply topic during the tracker's lifetime from which the configured `KafkaMatcher` returned `null`, subsequent reply timeouts append a diagnostic clause naming the matcher and its remediation (without a per-timeout count in the message; counts are logged at `WARN`).
+
+---
+
+## Upgrading from `1.3.x` to `2.0.0`
+
+| Removed / Changed API | Replacement / Action |
+|---|---|
+| `send(...)` directly on `kafka("name")` (Scala and Java, including `sendWithClass`) | Call `.topic("...")` or `.requestReply.requestTopic(...).replyTopic(...)` first. |
+| `sessionWindowedSerde`, `consumedFromSerde`, transitive `kafka-streams-scala` | Removed; declare `org.apache.kafka:kafka-streams-scala_2.13` directly if needed. |
+| `KafkaProtocolMessage.responseCode` | Removed (was always `None`); drop reads. |
+| `KafkaCheckType.ResponseCode` | Removed; use `KafkaCheckType.Simple`. |
+| Scala `RequestBuilder[+K, +V]` trait | Folded into concrete case class `KafkaRequestBuilder[+K, +V]`. Java `javaapi.request.builder.RequestBuilder` constructor now wraps `KafkaRequestBuilder<K, V>`. |
+| `LazyGenericAvroSerde` | Removed; `Predef.avroSerde` and `KafkaChecks.avroSerde` are `lazy val`s. |
+| `KafkaAttributes.producerTopic` | Changed from `Option[Expression[String]]` to `Expression[String]`. |
+| Java produce-only request name (`kafka("name").topic(...)`) | Now resolves Gatling EL expressions (`#{...}`), matching request-reply. Escape literal braces with `\#{...}`. |
+| `KafkaCheckMaterializer.avroBody` and `KafkaMessagePreparer.avroPreparer` | Removed (unreachable); continue using `KafkaCheckSupport.avroBody` (Scala) and `KafkaDsl.avroBody()` (Java). |
+| `timeout` / `withDefaultTimeout` on `KPProducerSettingsStep` | Removed; call `.timeout(...)` or `.withDefaultTimeout` after `.consumeSettings(...)`, or use `kafka.properties(...)` for produce-only. |
+
+---
+
+## Upgrading from `1.2.x` to `1.3.x`
+
+- Core Kafka client changed from Confluent `7.9.x-ce` to Apache `org.apache.kafka:kafka-clients:3.9.x` (resolvable from Maven Central).
+- `io.confluent:kafka-avro-serializer` and `io.confluent:kafka-streams-avro-serde` changed to `provided` scope.
+- Plain serialization and `avro4s` users require no build changes and can drop the Confluent repository.
+- Schema Registry Avro users must add the Confluent resolver (`https://packages.confluent.io/maven/`) and both artifacts with `<exclusion>` / `.exclude("org.apache.kafka", "kafka-clients")`. Missing them compiles but throws `NoClassDefFoundError: io/confluent/kafka/streams/serdes/avro/GenericAvroSerde` at runtime.
+- `sessionWindowedSerde` and `consumedFromSerde` deprecated (removed in `2.0.0`).
+
+---
+
+## Upgrading to `1.2.0`
+
+- **Keyless request-reply under key matching**: Requests where `KafkaMatcher.requestMatch` returns `null` fail immediately instead of colliding on an empty byte array. Set a key or use `matchByValue` / `matchByMessage`.
+- **Tombstone replies (`value == null`)**: Content checks (`bodyString`, `substring`, `bodyBytes`, `jsonPath`, `jmesPath`, `xpath`, `avroBody`) fail cleanly instead of throwing and stranding the virtual user. Empty payloads (`Array.emptyByteArray`) remain distinct from `null`. Any exception thrown inside a check is caught and reported as KO while continuing the virtual user.
+- **Keyless messages on the wire**: `null` keys are sent as `null` instead of `Array.emptyByteArray`. Keyless sends to `cleanup.policy=compact` topics fail at the broker with `InvalidRecordException`.
+
+---
+
+## Upgrading to `1.1.0`
+
+- **Register-before-send**: Tracker acquisition and pending registration occur before `KafkaSender.send`. If reply-channel acquisition fails, the request is not published.
+- **Latency boundary**: Request-reply latency measurement starts when the record is handed to `KafkaSender` (including the produce leg, excluding channel acquisition).
+
+---
+
+## Upgrading to `1.0.0` (`0.20.x` – `0.22.x`)
+
+- Protocol-level `kafka.topic(...)` removed; set topics per request via `.topic(...)` or `.requestTopic(...).replyTopic(...)`.
+- `messageCheck` removed; use `simpleCheck` or standard Gatling checks (`jsonPath`, `bodyString`, etc.).
+- Request-reply runtime moved from `KafkaStreams` to `KafkaConsumer`: replace `application.id` with `group.id` and remove `default.key.serde` / `default.value.serde`.
+- Removed `0.x` DSL surfaces (`consumeFrom`, `consumeAny`, `keyForTracking`, `saveAs`, `requestMatchBy`, `replyMatchBy`, `partition`, `timestamp`, `silent`, `KafkaProtobufDsl` / `protobufBody`) are not present on `1.x` or `2.x`.

@@ -1,0 +1,137 @@
+# How to test Kafka topics with Avro and Confluent Schema Registry
+
+Serialize and deserialize Avro payloads using `avro4s` (Scala case classes), Confluent Schema Registry serdes, or custom Kafka `Serde` / `Serializer` + `Deserializer` implementations.
+
+First, add the optional `avro4s` or Confluent dependencies required for your chosen approach as shown in [How to install gatling-kafka-plugin](install-plugin.md).
+
+## Option 1: Scala case classes with `avro4s`
+
+Import `org.galaxio.gatling.kafka.avro4s._` alongside `org.galaxio.gatling.kafka.Predef._`.
+
+```scala
+import io.gatling.core.Predef._
+import org.apache.kafka.clients.producer.ProducerConfig
+import org.galaxio.gatling.kafka.Predef._
+import org.galaxio.gatling.kafka.avro4s._
+
+case class Ingredient(name: String, sugar: Double, fat: Double)
+
+val kafkaConf = kafka.properties(
+  ProducerConfig.BOOTSTRAP_SERVERS_CONFIG -> "localhost:9093",
+  ProducerConfig.ACKS_CONFIG              -> "1",
+)
+
+val scn = scenario("Avro4s")
+  .exec(
+    kafka("send avro")
+      .topic("ingredients")
+      .send[String, Ingredient]("key-1", Ingredient("Cheese", 0d, 70d))
+  )
+```
+
+To check an `avro4s` reply in a request-reply scenario, pass `avroBody[Ingredient]`:
+
+```scala
+kafka("rr avro4s").requestReply
+  .requestTopic("ingredients.in")
+  .replyTopic("ingredients.out")
+  .send[String, Ingredient]("key-1", Ingredient("Cheese", 0d, 70d))
+  .check(avroBody[Ingredient].is(Ingredient("Cheese", 0d, 70d)))
+```
+
+## Option 2: Confluent Schema Registry in Scala
+
+Provide an `implicit val schemaRegUrl: String` (comma-separated URLs are supported) so `Predef.serdeClass` resolves for your payload type, or define a custom `implicit val serde: Serde[MyType]` wrapping `KafkaAvroSerializer` / `KafkaAvroDeserializer`.
+
+```scala
+import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient
+import io.confluent.kafka.serializers.{KafkaAvroDeserializer, KafkaAvroSerializer}
+import org.apache.avro.Schema
+import org.apache.avro.generic.{GenericData, GenericRecord}
+import org.apache.kafka.common.serialization.{Deserializer, Serde, Serializer}
+import org.galaxio.gatling.kafka.Predef._
+import scala.jdk.CollectionConverters._
+
+implicit val schemaRegUrl: String = "http://localhost:9094"
+
+case class MyAvroClass(name: String, sugar: Double, fat: Double)
+
+val schema: Schema = new Schema.Parser().parse(
+  """{"type":"record","name":"MyAvroClass","namespace":"example",
+    |"fields":[{"name":"name","type":"string"},{"name":"sugar","type":"double"},{"name":"fat","type":"double"}]}"""
+    .stripMargin
+)
+
+val serdeConfig = Map[String, Any]("schema.registry.url" -> schemaRegUrl, "auto.register.schemas" -> true).asJava
+val ser = new KafkaAvroSerializer(new CachedSchemaRegistryClient(schemaRegUrl.split(',').toList.asJava, 16), serdeConfig)
+val de  = new KafkaAvroDeserializer(new CachedSchemaRegistryClient(schemaRegUrl.split(',').toList.asJava, 16), serdeConfig)
+
+implicit val mySerde: Serde[MyAvroClass] = new Serde[MyAvroClass] {
+  override def serializer(): Serializer[MyAvroClass] = (topic: String, data: MyAvroClass) => {
+    val record = new GenericData.Record(schema)
+    record.put("name", data.name)
+    record.put("sugar", data.sugar)
+    record.put("fat", data.fat)
+    ser.serialize(topic, record)
+  }
+
+  override def deserializer(): Deserializer[MyAvroClass] = (topic: String, bytes: Array[Byte]) =>
+    de.deserialize(topic, bytes) match {
+      case null             => null
+      case r: GenericRecord =>
+        MyAvroClass(r.get("name").toString, r.get("sugar").asInstanceOf[Double], r.get("fat").asInstanceOf[Double])
+      case other            => sys.error(s"Unexpected type: ${other.getClass.getName}")
+    }
+}
+```
+
+Pass `"auto.register.schemas" -> true` and `"schema.registry.url"` in the config map when constructing `KafkaAvroSerializer` with a `SchemaRegistryClient`; constructed with a client alone, `KafkaAvroSerializer` does not register unknown schemas.
+
+If you use `Predef.avroSerde` (`Serde[GenericRecord]`) for `avroBody[GenericRecord]`, configure it before running the scenario:
+
+```scala
+Predef.avroSerde.configure(Map("schema.registry.url" -> "http://localhost:9094").asJava, false)
+```
+
+## Option 3: Confluent Schema Registry in Java and Kotlin
+
+Construct a `CachedSchemaRegistryClient`, pass `Serializer<GenericRecord>` and `Deserializer<GenericRecord>` (or use `KafkaDsl.avro(...)` with `ExpressionBuilder`), and pass a `GenericRecord` payload. A plain Java/Kotlin POJO is rejected by `KafkaAvroSerializer`.
+
+### Java
+
+```java
+var client = new CachedSchemaRegistryClient(List.of("http://localhost:9094"), 16);
+var serdeConfig = Map.<String, Object>of(
+    "schema.registry.url", "http://localhost:9094",
+    "auto.register.schemas", true
+);
+var avroSer = new KafkaAvroSerializer(client, serdeConfig);
+var avroDe  = new KafkaAvroDeserializer(client, serdeConfig);
+
+Serializer<GenericRecord> ser = new Serializer<>() {
+    @Override public byte[] serialize(String topic, GenericRecord data) {
+        return avroSer.serialize(topic, data);
+    }
+};
+Deserializer<GenericRecord> de = new Deserializer<>() {
+    @Override public GenericRecord deserialize(String topic, byte[] data) {
+        return (GenericRecord) avroDe.deserialize(topic, data);
+    }
+};
+
+kafka("RequestReply")
+    .requestReply()
+    .requestTopic("ex.java.avrorr.t")
+    .replyTopic("ex.java.avrorr.t")
+    .send("key", ingredient(), String.class, GenericRecord.class, ser, de);
+```
+
+See the complete runnable examples in [Scala Avro4s](../../examples/scala/src/test/scala/org/galaxio/examples/scalaapi/Avro4sSimulation.scala), [Scala Request-Reply Avro](../../examples/scala/src/test/scala/org/galaxio/examples/scalaapi/AvroClassWithRequestReplySimulation.scala), [Java Request-Reply Avro](../../examples/java/src/test/java/org/galaxio/examples/javaapi/AvroClassWithRequestReplySimulation.java), and [Kotlin Request-Reply Avro](../../examples/kotlin/src/gatling/kotlin/org/galaxio/examples/kotlinapi/AvroClassWithRequestReplySimulation.kt).
+
+## Download schemas with sbt
+
+If you manage Avro schemas with [sbt-schema-registry-plugin](https://github.com/galax-io/sbt-schema-registry-plugin):
+
+```bash
+sbt schemaRegistryDownload
+```
