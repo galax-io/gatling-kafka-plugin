@@ -12,7 +12,7 @@ Switching the core dependency to Apache's `org.apache.kafka:kafka-clients` (`3.9
 
 Because `io.confluent` artifacts live outside Maven Central, declaring them as `compile` dependencies would reintroduce unresolvable transitive coordinates for plain users. Marking both Confluent Schema Registry artifacts and `avro4s-core` as `provided` keeps plain installations zero-config while letting Avro users opt in explicitly in their own build files.
 
-`build.sbt` enforces this boundary automatically via the `checkPublishedPom` task on every `sbt test` and publish command, failing the build if any `io.confluent`, `com.sksamuel.avro4s`, or `-ce`/`-ccs` coordinate appears in the `compile` or `runtime` closure.
+As a result, the published artifact's `compile` and `runtime` dependency scopes never pull in `io.confluent`, `com.sksamuel.avro4s`, or `-ce`/`-ccs` coordinates.
 
 ## Why Confluent dependencies require excluding `kafka-clients`
 
