@@ -96,7 +96,7 @@ public class ProducerSimulation extends Simulation {
 }
 ```
 
-Notice that `KafkaDsl.kafka()` constructs both the protocol and request builders, and `this::header` supplies a session-derived `Headers` instance per virtual user.
+Notice that `KafkaDsl.kafka()` / `kafka(name)` constructs both the protocol and request builders, and `this::header` supplies a session-derived `Headers` instance per virtual user.
 
 ## 4. Run the simulation with Maven
 

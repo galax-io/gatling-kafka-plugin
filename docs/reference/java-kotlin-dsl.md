@@ -142,7 +142,7 @@ Produces a `RequestReplyBuilder<K, V>` (implementing `io.gatling.javaapi.core.Ac
 
 - `send(String key, String payload)` / `(..., Headers)` / `(..., JExpression<Headers>)` -> `RequestReplyBuilder<String, String>`
 - `send(ExpressionBuilder<K> key, ExpressionBuilder<V> payload)` / `(..., Headers)` / `(..., JExpression<Headers>)` -> `RequestReplyBuilder<K, V>`
-- Mixed `ExpressionBuilder` and literal overloads for `String`, `Float`, `Double`, `Short`, `Integer`, `Long`, `ByteBuffer`, `Bytes`, `byte[]` in either key or value position (each with optional `Headers` or `JExpression<Headers>`).
+- Mixed `ExpressionBuilder` and literal overloads for `String`, `Float`, `Double`, `Short`, `Integer`, `Long`, `ByteBuffer`, `Bytes` in either key or value position (each with optional `Headers` or `JExpression<Headers>`).
 - `send(K key, V payload, Class<K> keyClass, Class<V> payloadClass)` / `(..., Headers, Class<K>, Class<V>)` / `(..., JExpression<Headers>, Class<K>, Class<V>)` -> `RequestReplyBuilder<K, V>` (uses `Serdes.serdeFrom(keyClass)` and `Serdes.serdeFrom(payloadClass)`).
 - `send(K key, V payload, Class<K> keyClass, Class<V> payloadClass, Serializer<V> ser, Deserializer<V> de)` / `(..., Headers, ...)` / `(..., JExpression<Headers>, ...)` -> `RequestReplyBuilder<?, ?>` (uses `Serdes.serdeFrom(keyClass)` and `Serdes.serdeFrom(ser, de)`).
 

@@ -95,7 +95,7 @@ Messages are formatted as `<SimpleClassName>: <message>` (trailing `$` stripped;
 
 ### Derived Request Names for Pre-Broker Rejections
 
-When a request-reply fails before a record reaches the broker, it is logged under a derived request name and does not call `session.logGroupRequestTimings`:
+When a request-reply fails before a record reaches the broker, it is logged under a derived request name (action-side rejections `no correlation id` and `no reply channel` also skip `session.logGroupRequestTimings`):
 
 | Condition | Reported request name |
 |---|---|

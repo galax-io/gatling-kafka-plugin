@@ -28,7 +28,7 @@ No changes to the Scala DSL, `javaapi` facade, protocol settings, or wire format
 |---|---|---|
 | Request-reply delivery or reply-channel failure | `Expiring 1 record(s) for t-0` | `TimeoutException: Expiring 1 record(s) for t-0` |
 | Produce-only send failure | `Failed to send request to Kafka broker: Expiring 1 record(s) for t-0` | `Failed to send request to Kafka broker: TimeoutException: Expiring 1 record(s) for t-0` |
-| Consumer failure | `Consumer failure: <text>` (or `Consumer failure: null`) | `Consumer failure: IllegalStateException: Kafka consumer failed... (caused by ...)` |
+| Consumer failure | `Consumer failure: <text>` (or `Consumer failure: null`) | `Consumer failure: <ExceptionType>: <text>` (with `(caused by ...)` when wrapped) |
 
 Any simulation or log parser matching exact failure strings must account for the `<ExceptionType>: ` prefix.
 
@@ -39,7 +39,7 @@ Any simulation or log parser matching exact failure strings must account for the
 
 ### Pre-Broker Rejections Use Derived Request Names
 
-Requests rejected before reaching the broker report under a derived name and do not record into enclosing group response-time timings:
+Requests rejected before reaching the broker report under a derived name (action-side rejections `no correlation id` and `no reply channel` also do not record into enclosing group response-time timings):
 
 | Rejection condition | Reported request name |
 |---|---|
