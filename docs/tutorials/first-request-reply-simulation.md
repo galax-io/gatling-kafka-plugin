@@ -98,7 +98,7 @@ Gatling runs 2 users in `BasicA` and 1 user in `BasicB` (2 requests each, 6 tota
 - `ReqRep` and `ReqRep2` both complete with `OK`.
 - `global: count of all requests is 6` — `OK`
 - `global: percentage of successful requests is 100` — `OK`
-- No `Timed out waiting for reply` or `Timed out waiting for consumer assignment` errors appear.
+- No `Reply timeout after ... ms` or `Timed out waiting for consumer assignment` errors appear.
 
 If the first request times out waiting for assignment, check that the Compose broker finished starting before running sbt.
 
