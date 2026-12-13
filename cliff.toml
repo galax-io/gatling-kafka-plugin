@@ -42,7 +42,7 @@ commit_parsers = [
   { message = "^fix", group = "<!-- 02 -->Fixes" },
   { message = "^perf", group = "<!-- 03 -->Performance" },
   # Documentation here is process, not product. Every `docs` commit this repository has ever had is
-  # either `docs(speckit)` — spec-kit artifacts, which AGENTS.md makes mandatory, so they must exist —
+  # either `docs(speckit)` — spec-kit artifacts, which the specification process requires —
   # or `docs(agents)`, the agent guide. Neither ships in the artifact, and a consumer reading the notes
   # has no use for "add 006-v2-cleanup-sweep spec/plan/tasks" or "name KafkaFailureModesGatlingTest in
   # the Test Model". Skipped from the notes, kept in the history.
@@ -60,7 +60,7 @@ commit_parsers = [
   # that exact shape rather than a bare `^Update`: the trailing version is what distinguishes a
   # bump from prose, and `to [0-9]` still matches the `(#245)` suffix a squash merge appends.
   # A human commit could only collide with this by already violating the Conventional Commits
-  # rule AGENTS.md sets for every commit in this repository.
+  # form every commit in this repository has.
   { message = "^Update .+ to [0-9]", group = "<!-- 05 -->Dependencies" },
   { message = "^(refactor|test|ci|build|chore|style|revert)", group = "<!-- 06 -->Maintenance" },
   # Catch-all: a non-Conventional-Commit message still ships (e.g. an older or squash-merged commit)
