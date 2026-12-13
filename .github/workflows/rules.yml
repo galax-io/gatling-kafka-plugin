@@ -1,0 +1,28 @@
+name: rules
+
+# Every pull request: AGENTS.md, CLAUDE.md and the constitution have the form every repository of the
+# organization shares (scripts/check-rules.sh): a harness reads them by itself, so they speak of this
+# repository only and are short enough to be read whole.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # On the organisation's own runners where the repository sets CI_RUNNER, else a GitHub-hosted VM.
+  rules:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: check-rules
+        run: bash scripts/check-rules.sh
