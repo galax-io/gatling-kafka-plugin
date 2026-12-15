@@ -10,7 +10,7 @@ import java.util.List;
 
 public class RequestReplyBuilder<K, V> implements ActionBuilder {
 
-    private org.galaxio.gatling.kafka.actions.KafkaRequestReplyActionBuilder<K, V> wrapped;
+    private final org.galaxio.gatling.kafka.actions.KafkaRequestReplyActionBuilder<K, V> wrapped;
 
     public RequestReplyBuilder(
             org.galaxio.gatling.kafka.actions.KafkaRequestReplyActionBuilder<K, V> wrapped) {
@@ -22,8 +22,7 @@ public class RequestReplyBuilder<K, V> implements ActionBuilder {
     }
 
     public RequestReplyBuilder<K, V> check(List<CheckBuilder> checks) {
-        this.wrapped = wrapped.check(KafkaChecks.toScalaChecks(checks));
-        return this;
+        return new RequestReplyBuilder<>(wrapped.check(KafkaChecks.toScalaChecks(checks)));
     }
 
     @Override

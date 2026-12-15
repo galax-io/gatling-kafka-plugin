@@ -9,21 +9,19 @@ import scala.Function1;
 
 public class KafkaProtocolBuilder implements ProtocolBuilder {
 
-    private org.galaxio.gatling.kafka.protocol.KafkaProtocolBuilder wrapped;
+    private final org.galaxio.gatling.kafka.protocol.KafkaProtocolBuilder wrapped;
 
     public KafkaProtocolBuilder(org.galaxio.gatling.kafka.protocol.KafkaProtocolBuilder wrapped) {
         this.wrapped = wrapped;
     }
 
     public KafkaProtocolBuilder matchByValue() {
-        this.wrapped = wrapped.matchByValue();
-        return this;
+        return new KafkaProtocolBuilder(wrapped.matchByValue());
     }
 
     public KafkaProtocolBuilder matchByMessage(
             Function1<KafkaProtocolMessage, byte[]> keyExtractor) {
-        this.wrapped = wrapped.matchByMessage(keyExtractor);
-        return this;
+        return new KafkaProtocolBuilder(wrapped.matchByMessage(keyExtractor));
     }
 
     @Override

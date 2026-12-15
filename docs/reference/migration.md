@@ -13,6 +13,25 @@ Version-by-version upgrade paths and breaking or behavioral changes across `gatl
 | `1.0.x` – `1.2.x` | `1.3.x` | Build-file only: Schema Registry Avro users must declare `io.confluent` artifacts and resolver with `kafka-clients` exclusion. |
 | `1.3.x` | `2.0.0` | Source-breaking removals of non-working or unreachable APIs (`send(...)` without topic, `kafka-streams-scala` transitive dep, `responseCode`, `RequestBuilder` trait, `LazyGenericAvroSerde`). |
 | `2.0.x` | `2.1.0` | No source break. Failure messages include exception types, and pre-broker rejections report under `<name> [rejected: ...]`. |
+| `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. |
+
+---
+
+## Upgrading to `2.3.0`
+
+### Java and Kotlin Builders Return a New Builder
+
+`RequestReplyBuilder.check(...)` (both overloads), `KafkaProtocolBuilder.matchByValue()` and `KafkaProtocolBuilder.matchByMessage(extractor)` used to change the builder they were called on. They now leave it unchanged and return a new one, as the Scala DSL does, so two builders made from a shared base no longer see each other's checks or matcher.
+
+Chained calls need no change. Code that ignores the returned value still compiles, but no longer gets the check or the matcher:
+
+```java
+// Before: worked, because the call changed `protocol`
+protocol.matchByValue();
+
+// 2.3.0 and later
+var byValue = protocol.matchByValue();
+```
 
 ---
 
