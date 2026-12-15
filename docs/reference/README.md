@@ -14,4 +14,4 @@ Look up exact entry points, builder steps, method signatures, serialization impl
 Look up version matrices, injected Kafka defaults, runtime timers, error message formats, Docker Compose ports, and release-line upgrade notes:
 
 - [Configuration, Runtime & Compatibility Reference](configuration-and-runtime.md) — compatibility table, `project/Dependencies.scala` versions, injected settings, timers, error strings, and `docker-compose.kafka.yml`.
-- [Migration Guide Reference](migration.md) — upgrade paths and breaking or behavioral changes from `0.20.x` through `2.1.0`.
+- [Migration Guide Reference](migration.md) — upgrade paths and breaking or behavioral changes from `0.20.x` through `2.3.0`.

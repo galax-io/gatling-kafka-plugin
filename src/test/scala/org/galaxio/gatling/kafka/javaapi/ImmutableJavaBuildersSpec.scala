@@ -29,13 +29,13 @@ class ImmutableJavaBuildersSpec extends munit.FunSuite {
   private val msg = KafkaProtocolMessage("key".getBytes, "value".getBytes, "in", "out")
 
   test("check on a shared base returns independent builders and leaves the base unchanged") {
-    val shared = base
+    val shared = base.check(simpleCheck(_ => true))
     val a      = shared.check(simpleCheck(_ => true))
     val b      = shared.check(java.util.List.of(simpleCheck(_ => true), simpleCheck(_ => true)))
 
     assertNotEquals(a, shared)
     assertNotEquals(b, shared)
-    assertEquals((checkCount(shared), checkCount(a), checkCount(b)), (0, 1, 2))
+    assertEquals((checkCount(shared), checkCount(a), checkCount(b)), (1, 2, 3))
   }
 
   test("matchByValue and matchByMessage on a shared base return independent builders") {
