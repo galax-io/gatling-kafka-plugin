@@ -39,12 +39,21 @@ services:
   schema-registry:
     image: confluentinc/cp-schema-registry:7.9.5
     container_name: gatling-kafka-schema-registry
+    # Starts last, once topic-init has created the topics, so `up --wait` returns when the stack is usable.
     depends_on:
-      - kafka
+      kafka:
+        condition: service_started
+      topic-init:
+        condition: service_completed_successfully
     environment:
       SCHEMA_REGISTRY_HOST_NAME: schema-registry
       SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:9094
       SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9094/subjects"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
     ports:
       - "9094:9094"
 
@@ -89,6 +98,4 @@ services:
       kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic ex.kotlin.match.t --partitions 1 --replication-factor 1 &&
       kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic ex.kotlin.producer.t --partitions 1 --replication-factor 1
       "
-    # Keep this list in step with KAFKA_CREATE_TOPICS in .github/workflows/ci.yml — CI builds its broker
-    # from its own service definition, not from this file, so a topic added here is not created there.
     restart: "no"
