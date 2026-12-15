@@ -236,20 +236,14 @@ object ExampleInventory {
       .flatMap(e => e.unresolvedTopicCalls.map(arg => s"${e.fqcn} names a topic non-literally ($arg); C6 cannot check it"))
       .sorted
 
-  // The two broker definitions are maintained separately by design — CI builds its broker from its own
-  // service block, not from the Compose file — so a topic added to one and not the other is invisible
-  // until a run depends on auto-create. That has already happened once on this feature.
-  //
-  // Each carries the shape of an actual creation entry, not a bare substring. `text.contains(topic)`
-  // would pass `ex.java.basic` purely because `ex.java.basic.t` exists elsewhere in the file, so a
-  // topic that is a prefix of another would be certified as created while nothing creates it — a false
-  // negative in exactly the drift this check exists to catch.
+  // The entry has the shape of an actual creation, not a bare substring. `text.contains(topic)` would
+  // pass `ex.java.basic` purely because `ex.java.basic.t` exists elsewhere in the file, so a topic that
+  // is a prefix of another would be certified as created while nothing creates it.
   private val brokerDefinitions = Seq(
-    (".github/workflows/ci.yml", "KAFKA_CREATE_TOPICS in the CI broker service", (t: String) => s"$t:1:1"),
     ("docker-compose.kafka.yml", "the topic-init service", (t: String) => s"--topic $t "),
   )
 
-  /** Every topic a covered example uses must be created by both broker definitions (C6). */
+  /** Every topic a covered example uses must be created by the topic-init service (C6). */
   def missingBrokerTopics: Seq[String] = {
     val topics = executed.flatMap(_.topics).distinct.sorted
     brokerDefinitions.flatMap { case (file, where, entry) =>

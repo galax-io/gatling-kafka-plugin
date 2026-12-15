@@ -51,12 +51,12 @@ The test strategy is the constitution's Principles II and IV; this is how each l
 | integration | real Kafka through Testcontainers, specs in `integration/`; needs Docker | `sbt test` |
 | Gatling simulations | `KafkaGatlingTest`, `KafkaFailureModesGatlingTest`, `KafkaJavaapiMethodsGatlingTest`, `KafkaConcurrencyLoadTest`: test simulations, not examples; need the stack of `docker compose -f docker-compose.kafka.yml up -d` | `sbt "Gatling / test"` |
 | examples | the three projects under `examples/` against the published artifact; need the same stack | publish with `publishM2` under the version `0.0.0-EXAMPLES-SNAPSHOT`, then each project's own task, as in the `# release-check` lines |
-| example coverage | every example has recorded coverage and a topic of its own that both broker definitions create; no broker | `sbt "Test / runMain org.galaxio.gatling.kafka.examples.ExampleCoverageCheck"` |
+| example coverage | every example has recorded coverage and a topic of its own that the `topic-init` service of `docker-compose.kafka.yml` creates; no broker | `sbt "Test / runMain org.galaxio.gatling.kafka.examples.ExampleCoverageCheck"` |
 | published POM | only Maven Central-resolvable, justified dependencies are inherited (`checkPublishedPom` in `build.sbt`) | `sbt test` |
 | binary compatibility | MiMa against `mimaPreviousArtifacts` in `build.sbt` | `sbt mimaReportBinaryIssues` |
 | shell | hermetic bash suites of the scripts and git hooks | `bash <suite>` for each `scripts/*_test.sh` and `.githooks/*_test.sh` |
 
-- CI builds its broker from the services of `.github/workflows/ci.yml`, not from `docker-compose.kafka.yml`: a topic added to one is added to the other.
+- CI starts its broker with `docker compose -f docker-compose.kafka.yml up -d --wait`, the stack local runs use: a topic is added once, to `topic-init` there.
 - Do not run Java or Kotlin simulations from sbt: `io.gatling.javaapi.core.Simulation` does not extend the Scala `Simulation` that sbt's Gatling fingerprint matches, so naming one selects nothing and exits 0.
 - `examples/kotlin` pins Gradle 8.12 in its wrapper because `io.gatling.gradle` 3.13.5.4, the release matching Gatling 3.13.5, cannot configure on Gradle 9. Bump the wrapper and the plugin together or not at all.
 - On sbt 2 `sbt test` is incremental (`testQuick`): it runs what its cache does not already hold as passed, so a success can mean that no test ran. CI restores no sbt task cache.

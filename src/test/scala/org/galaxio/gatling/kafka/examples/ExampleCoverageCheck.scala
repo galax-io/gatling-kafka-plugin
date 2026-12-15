@@ -7,9 +7,10 @@ package org.galaxio.gatling.kafka.examples
   *   - every example simulation on disk has a recorded coverage level, so adding one without covering it fails here instead of
   *     passing quietly (contract C3). That is how four Kotlin examples came to have no coverage of any kind, and one of them
   *     stayed broken across four releases;
-  *   - no two examples share a topic, every topic they use is created by both broker definitions, and no example names a topic
-  *     in a way this check cannot read (contract C6). A clash has to be caught before the simulations run — afterwards it
-  *     surfaces as an intermittent reply mismatch that looks like a plugin correlation bug;
+  *   - no two examples share a topic, every topic they use is created by the `topic-init` service of
+  *     `docker-compose.kafka.yml`, and no example names a topic in a way this check cannot read (contract C6). A clash has to
+  *     be caught before the simulations run — afterwards it surfaces as an intermittent reply mismatch that looks like a plugin
+  *     correlation bug;
   *   - each project consumes the version CI publishes and pins the versions `project/Dependencies.scala` declares for it
   *     (contract C8). Nothing can share a version literal across sbt, Maven and Gradle, so the duplication is unavoidable —
   *     what this stops is the duplication being silent.
