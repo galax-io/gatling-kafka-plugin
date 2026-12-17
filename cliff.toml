@@ -14,12 +14,17 @@ body = """
 - {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\n") | first | trim | upper_first }} by {% if commit.remote.username %}@{{ commit.remote.username | replace(from="[bot]", to="") }}{% else %}{{ commit.author.name }}{% endif %} in {% if commit.remote.pr_number %}[#{{ commit.remote.pr_number }}](https://github.com/galax-io/gatling-kafka-plugin/pull/{{ commit.remote.pr_number }}){% else %}[`{{ commit.id | truncate(length=7, end="") }}`](https://github.com/galax-io/gatling-kafka-plugin/commit/{{ commit.id }}){% endif %}
 {%- endfor %}
 {% endfor %}
-{%- set firsts = github.contributors | default(value=[]) | filter(attribute="is_first_time", value=true) -%}
+{%- set_global firsts = [] -%}
+{%- for person in github.contributors | default(value=[]) -%}
+{%- if person.is_first_time and person.username and not person.username is containing("[bot]") -%}
+{%- set_global firsts = firsts | concat(with=person) -%}
+{%- endif -%}
+{%- endfor -%}
 {%- if firsts | length > 0 %}
 ## New Contributors
-{% for person in firsts %}{% if not person.username is containing("[bot]") %}
+{% for person in firsts %}
 - @{{ person.username }} made their first contribution{% if person.pr_number %} in [#{{ person.pr_number }}](https://github.com/galax-io/gatling-kafka-plugin/pull/{{ person.pr_number }}){% endif %}
-{%- endif %}{% endfor %}
+{%- endfor %}
 {% endif %}
 """
 trim = true
