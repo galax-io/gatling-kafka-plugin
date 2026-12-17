@@ -1,53 +1,26 @@
-# Release notes of one shape for every repository of the organization (BCKLG-1297).
-# The only per-repository parts: the repository URLs in link_parsers and in the template, and the name in the title.
+# Release notes of one shape for every repository of the organization.
+# The only per-repository parts: the repository URLs in the template and in [remote.github], and the name in the title.
 [changelog]
 header = ""
 body = """
-{%- set_global tasks = [] -%}
-{%- set_global people = [] -%}
-{%- set_global bots = [] -%}
-{%- for commit in commits -%}
-{%- for footer in commit.footers -%}
-{%- if footer.token == "Refs" and footer.value is starting_with("BCKLG-") and footer.value not in tasks -%}
-{%- set_global tasks = tasks | concat(with=footer.value) -%}
-{%- endif -%}
-{%- endfor -%}
-{%- if commit.author.name is containing("[bot]") or commit.author.name == "galaxio-sdlc" -%}
-{%- if commit.author.name not in bots -%}{%- set_global bots = bots | concat(with=commit.author.name) -%}{%- endif -%}
-{%- else -%}
-{%- set who = commit.author.name -%}
-{%- if who not in people -%}{%- set_global people = people | concat(with=who) -%}{%- endif -%}
-{%- endif -%}
-{%- endfor -%}
 # gatling-kafka-plugin {{ version | trim_start_matches(pat="v") }}
 
-**Released {{ timestamp | date(format="%Y-%m-%d") }}** · {{ commits | length }} changes · {{ tasks | length }} tasks · {{ people | length }} contributors
-{% set breaking = commits | filter(attribute="breaking", value=true) %}
-{%- if breaking | length > 0 %}
-## ⚠ Breaking changes
-{% for commit in breaking %}
-- {{ commit.message | split(pat="\n") | first | trim | upper_first }}{% if commit.breaking_description %} — {{ commit.breaking_description }}{% endif %}
-{%- endfor %}
-{% endif %}
-{%- if tasks | length > 0 %}
-## Delivered tasks
-{% for task in tasks %}
-- [{{ task }}](https://github.com/galax-io/galaxio-sdlc-backlog/issues/{{ task | trim_start_matches(pat="BCKLG-") }})
-{%- endfor %}
-{% endif %}
-{%- for group, group_commits in commits | group_by(attribute="group") %}
-## {{ group | striptags | trim }}
+**Released {{ timestamp | date(format="%Y-%m-%d") }}** · {{ commits | length }} changes
+
+## What's Changed
+{% for group, group_commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
 {% for commit in group_commits %}
-- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\n") | first | trim | split(pat=" (#") | first | upper_first }}{% for link in commit.links %} ([{{ link.text }}]({{ link.href }})){% endfor %} \
-— {{ commit.author.name }}\
-{%- for footer in commit.footers %}{% if footer.token == "Refs" and footer.value is starting_with("BCKLG-") %} · [{{ footer.value }}](https://github.com/galax-io/galaxio-sdlc-backlog/issues/{{ footer.value | trim_start_matches(pat="BCKLG-") }}){% endif %}{% endfor %} \
-· [`{{ commit.id | truncate(length=7, end="") }}`](https://github.com/galax-io/gatling-kafka-plugin/commit/{{ commit.id }})
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\n") | first | trim | upper_first }} by {% if commit.remote.username %}@{{ commit.remote.username | replace(from="[bot]", to="") }}{% else %}{{ commit.author.name }}{% endif %} in {% if commit.remote.pr_number %}[#{{ commit.remote.pr_number }}](https://github.com/galax-io/gatling-kafka-plugin/pull/{{ commit.remote.pr_number }}){% else %}[`{{ commit.id | truncate(length=7, end="") }}`](https://github.com/galax-io/gatling-kafka-plugin/commit/{{ commit.id }}){% endif %}
 {%- endfor %}
 {% endfor %}
-## Contributors
-
-{% for person in people %}{{ person }}{% if not loop.last %}, {% endif %}{% endfor %}{% if bots | length > 0 %}
-Automation: {% for bot in bots %}{{ bot }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+{%- set firsts = github.contributors | default(value=[]) | filter(attribute="is_first_time", value=true) -%}
+{%- if firsts | length > 0 %}
+## New Contributors
+{% for person in firsts %}{% if not person.username is containing("[bot]") %}
+- @{{ person.username }} made their first contribution{% if person.pr_number %} in [#{{ person.pr_number }}](https://github.com/galax-io/gatling-kafka-plugin/pull/{{ person.pr_number }}){% endif %}
+{%- endif %}{% endfor %}
+{% endif %}
 """
 trim = true
 
@@ -57,8 +30,9 @@ conventional_commits = true
 # (caught by the trailing catch-all below) instead of being silently dropped from the notes.
 filter_unconventional = false
 split_commits = false
-link_parsers = [
-  { pattern = '\(#([0-9]+)\)', text = "#$1", href = "https://github.com/galax-io/gatling-kafka-plugin/pull/$1" },
+commit_preprocessors = [
+  # the number of the pull request is named by the API, not by the title
+  { pattern = '(?m) \(#[0-9]+\)$', replace = "" },
 ]
 # First match wins. Deps before the maintenance catch-all; breaking first.
 commit_parsers = [
@@ -100,3 +74,9 @@ commit_parsers = [
 filter_commits = false
 tag_pattern = "^v[0-9].*"
 sort_commits = "newest"
+
+# The login of an author, the pull request of a change and the first-time contributors come from the GitHub API, with
+# the token of the run.
+[remote.github]
+owner = "galax-io"
+repo = "gatling-kafka-plugin"
