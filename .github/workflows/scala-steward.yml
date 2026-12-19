@@ -5,9 +5,7 @@ on:
   schedule:
     - cron: '45 1 * * 2'
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   scala-steward:
@@ -21,16 +19,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Token of the release app
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Launch Scala Steward
         id: steward
         uses: scala-steward-org/scala-steward-action@3e5cae868160200afda12b57c150e56cede989ab # v2.97.0
         with:
-          # Same as gatling-jdbc-plugin. Bump PRs land authored by github-actions[bot],
-          # and their ci.yml run is created but parked in `action_required` until a
-          # maintainer clicks "Approve and run" — so they cannot merge green untested,
-          # they just wait. To drop that approval step, run Steward under a PAT or
-          # GitHub App token instead of the default one.
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ steps.app.outputs.token }}
         env:
           JAVA_OPTS: -Xms512m -Xmx2g -XX:+UseG1GC
 
