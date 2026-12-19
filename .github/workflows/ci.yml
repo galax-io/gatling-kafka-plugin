@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: ['**']
   push:
-    branches: ['main', 'release/**']
+    branches: ['main']
   workflow_dispatch:
 
 permissions:
@@ -23,8 +23,79 @@ env:
   TERM: xterm-256color
 
 jobs:
+  changes:
+    name: Detect Changed Scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runtime: ${{ steps.filter.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          runtime="false"
+
+          has_changes() {
+            local rc=0
+            git diff --quiet --no-renames "$BASE" "$HEAD" -- "$@" || rc=$?
+            case "$rc" in
+              0) return 1 ;;
+              1) return 0 ;;
+              *)
+                echo "::warning::git diff exited $rc for ($*); failing open" >&2
+                return 0
+                ;;
+            esac
+          }
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || ( "$EVENT_NAME" == "pull_request" && "$BASE_REF" == release/* ) ]]; then
+            runtime="true"
+          else
+            fail_open="false"
+            if [[ "$EVENT_NAME" == "pull_request" ]]; then
+              if git rev-parse --verify --quiet HEAD^1 >/dev/null && git rev-parse --verify --quiet HEAD^2 >/dev/null; then
+                BASE="HEAD^1"
+                HEAD="HEAD"
+              else
+                fail_open="true"
+              fi
+            else
+              BASE="$PUSH_BEFORE"
+              HEAD="$PUSH_AFTER"
+              if [[ -z "$BASE" || "$BASE" == "0000000000000000000000000000000000000000" ]] \
+                || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null \
+                || ! git cat-file -e "${HEAD}^{commit}" 2>/dev/null; then
+                fail_open="true"
+              fi
+            fi
+
+            if [[ "$fail_open" == "true" ]]; then
+              runtime="true"
+            else
+              if has_changes src/ examples/ project/ ':(top,glob)*.sbt' .scalafmt.conf .sbtopts docker-compose.kafka.yml .github/workflows/ci.yml .github/actions/; then
+                runtime="true"
+              fi
+            fi
+          fi
+
+          echo "runtime=${runtime}" >> "$GITHUB_OUTPUT"
+          echo "Scope: runtime=${runtime}"
+
   test:
     name: Lint, Compile & Test
+    needs: [changes]
+    if: needs.changes.outputs.runtime == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
