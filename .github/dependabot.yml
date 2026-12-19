@@ -8,7 +8,7 @@ updates:
       time: "01:00"
       timezone: Etc/UTC
     commit-message:
-      prefix: "chore"
+      prefix: "ci(deps)"
     groups:
       github-actions:
         patterns:
@@ -22,4 +22,4 @@ updates:
       time: "01:20"
       timezone: Etc/UTC
     commit-message:
-      prefix: "chore"
+      prefix: "chore(deps)"
