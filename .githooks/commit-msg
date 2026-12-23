@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# commit-msg: checks the message of a commit with lefthook (the commit-msg jobs of lefthook.yml).
+set -euo pipefail
+command -v lefthook >/dev/null || {
+  echo "commit-msg: lefthook is not installed (brew install lefthook shfmt)" >&2
+  exit 1
+}
+exec lefthook run commit-msg --no-auto-install "$@"

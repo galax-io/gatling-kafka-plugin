@@ -36,3 +36,9 @@ pre-commit:
       glob: "*.sh"
       run: shfmt -i 2 -ci -w {staged_files}
       stage_fixed: true
+
+# the subject is a Conventional Commit
+commit-msg:
+  jobs:
+    - name: conventional-commit
+      run: bash scripts/check-commit-msg.sh {1}
