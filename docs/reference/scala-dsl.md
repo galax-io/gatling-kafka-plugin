@@ -309,11 +309,11 @@ Implicit `KafkaCheckMaterializer` instances support:
 | Check builder | Prepared type | Charset source |
 |---|---|---|
 | `bodyBytes` | `Array[Byte]` | — |
-| `bodyString` | `String` | `content_encoding` header, fallback `gatling.core.charset` |
-| `substring(...)` | `String` | `content_encoding` header, fallback `gatling.core.charset` |
-| `jsonPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.charset` (UTF-8 streams above 200,000 bytes) |
-| `jmesPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.charset` (UTF-8 streams above 200,000 bytes) |
-| `xpath(...)` | `XdmNode` | `content_encoding` header, fallback `gatling.core.charset` |
+| `bodyString` | `String` | `content_encoding` header, fallback `gatling.core.encoding` |
+| `substring(...)` | `String` | `content_encoding` header, fallback `gatling.core.encoding` |
+| `jsonPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.encoding` (UTF-8 streams above 200,000 bytes) |
+| `jmesPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.encoding` (UTF-8 streams above 200,000 bytes) |
+| `xpath(...)` | `XdmNode` | `content_encoding` header, fallback `gatling.core.encoding` |
 
 The configured charset also applies when the `content_encoding` header has no value. `jsonPath` and `jmesPath` skip a byte order mark at the start of the payload; `bodyString` and `substring` keep it.
 

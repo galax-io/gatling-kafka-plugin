@@ -64,7 +64,7 @@ object KafkaMessagePreparer {
 
   private val ByteOrderMark = "\uFEFF"
 
-  /** Parses the reply in its own charset, whatever its size.
+  /** Parses the reply in the charset `messageCharset` gives, whatever its size.
     *
     * A large reply is parsed from its bytes to save the copy, but only in UTF-8: from bytes the parser recognises the UTF
     * family alone and has no way to be told the charset. It also skips a byte order mark only there, so in a string it is

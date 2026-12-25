@@ -13,7 +13,7 @@ Version-by-version upgrade paths and breaking or behavioral changes across `gatl
 | `1.0.x` – `1.2.x` | `1.3.x` | Build-file only: Schema Registry Avro users must declare `io.confluent` artifacts and resolver with `kafka-clients` exclusion. |
 | `1.3.x` | `2.0.0` | Source-breaking removals of non-working or unreachable APIs (`send(...)` without topic, `kafka-streams-scala` transitive dep, `responseCode`, `RequestBuilder` trait, `LazyGenericAvroSerde`). |
 | `2.0.x` | `2.1.0` | No source break. Failure messages include exception types, and pre-broker rejections report under `<name> [rejected: ...]`. |
-| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. |
+| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. Large JSON replies are read in the charset of `content_encoding`. |
 
 ---
 
@@ -49,13 +49,15 @@ Affected are requests that use one of these two serdes for the key. Before upgra
 
 ### Large JSON Replies Are Read in Their Own Charset
 
-`jsonPath` and `jmesPath` now apply the `content_encoding` header to replies above 200,000 bytes too. Such replies in a charset outside the UTF family, for example `windows-1251`, used to fail the check. A large reply whose header names the wrong charset used to pass when its body was UTF-8; it is now read as the header says, as small replies always were.
+`jsonPath` and `jmesPath` now apply the `content_encoding` header to replies above 200,000 bytes too. Such replies used to fail the check when they held non-ASCII characters in a charset outside the UTF family, for example `windows-1251`.
+
+The charset of a large reply used to be detected from its bytes. It is now taken from the header, or from `gatling.core.encoding` when there is no header, as it always was for small replies. If your large replies are UTF-8 but the header or the Gatling setting names another charset, correct that setting.
 
 A byte order mark at the start of a JSON reply is skipped at any size.
 
 ### `avro4s` Read Failures Name the Record
 
-A payload that cannot be read fails with `SerializationException: Could not read <record> from topic <topic>: the payload is <n> bytes` and keeps the original error as its cause. It used to fail with a bare `EOFException`.
+A payload that cannot be read fails with `SerializationException: Could not read <record> from topic <topic>: the payload is <n> bytes` and keeps the original error as its cause. An empty or truncated payload used to fail with a bare `EOFException`.
 
 ---
 
