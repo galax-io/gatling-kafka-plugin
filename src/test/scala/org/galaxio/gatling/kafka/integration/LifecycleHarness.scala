@@ -11,9 +11,11 @@ import io.gatling.core.actor.ActorSystem
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.session.Session
 import io.gatling.core.stats.{LoggedResponse, RecordingStatsEngine}
-import org.apache.kafka.clients.admin.{AdminClient, AdminClientConfig, NewTopic}
+import org.apache.kafka.clients.admin.{AdminClient, AdminClientConfig, NewTopic, OffsetSpec}
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.producer.ProducerConfig
+import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.errors.RetriableException
 import org.apache.kafka.common.serialization.{ByteArrayDeserializer, ByteArraySerializer, Serdes}
 import org.galaxio.gatling.kafka.KafkaCheck
 import org.galaxio.gatling.kafka.actions.KafkaRequestReplyAction
@@ -29,6 +31,7 @@ import java.util.concurrent.{
   AbstractExecutorService,
   ConcurrentLinkedQueue,
   CountDownLatch,
+  ExecutionException,
   ExecutorService,
   Future,
   ScheduledFuture,
@@ -37,6 +40,7 @@ import java.util.concurrent.{
 import java.util.{AbstractQueue, UUID}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
+import scala.util.{Failure, Success, Try}
 
 /** A point a thread stops at until the test lets it go. */
 private[integration] final class Gate {
@@ -184,10 +188,26 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
     finally admin.close()
   }
 
+  /** Creates the topics and returns once the leader of every partition answers.
+    *
+    * The broker confirms a creation before it leads the new partitions, and until then a client asking for their offsets is
+    * refused and backs off. A test that measures a subscription would measure that as well.
+    */
   protected def createTopics(bootstrap: String, partitions: Int, names: String*): Unit =
     withAdmin(bootstrap) { admin =>
       admin.createTopics(names.map(new NewTopic(_, partitions, 1.toShort)).asJava).all().get(30, TimeUnit.SECONDS)
-      ()
+      val created = for (name <- names; partition <- 0 until partitions) yield new TopicPartition(name, partition)
+      awaitUntil(s"every partition of ${names.mkString(", ")} has a leader that answers", 30.seconds)(
+        leadersAnswer(admin, created),
+      )
+    }
+
+  /** Whether the leaders of all `partitions` answer. A refusal the broker calls temporary is a no, any other one is thrown. */
+  private def leadersAnswer(admin: AdminClient, partitions: Seq[TopicPartition]): Boolean =
+    Try(admin.listOffsets(partitions.map(_ -> OffsetSpec.latest()).toMap.asJava).all().get(30, TimeUnit.SECONDS)) match {
+      case Success(_)                                                                                => true
+      case Failure(refused: ExecutionException) if refused.getCause.isInstanceOf[RetriableException] => false
+      case Failure(unexpected)                                                                       => throw unexpected
     }
 
   /** The topics the broker currently assigns to the members of `group`. */
