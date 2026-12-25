@@ -18,7 +18,7 @@ import scala.util.Try
   * raw message and nothing upstream has looked at the payload. Guarding a preparer instead left a tombstone under `avroBody`
   * reporting Gatling's generic "found nothing" while every other content check named the absent payload (issue #168, FR-009).
   *
-  * A deserializer's error is reported by [[KafkaRequestFailureMessages.failureCause]]: Gatling's own `toValidation` keeps the
+  * A deserializer's error is reported by `KafkaRequestFailureMessages.failureCause`: Gatling's own `toValidation` keeps the
   * deepest cause only, which drops the message of the exception the `Serde` threw.
   */
 object AvroBodyCheckBuilder {
