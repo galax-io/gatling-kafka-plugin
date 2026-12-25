@@ -38,6 +38,16 @@ Resolve common failures observed when running `gatling-kafka-plugin` load tests.
 - If you use `.matchByValue` and the target service can respond with tombstones (`value == null`), switch correlation to the record key (default) or a header via `.matchByMessage(...)` that the service echoes onto replies.
 - If you already use `.matchByMessage(...)`, confirm the service preserves the expected header or field on every reply.
 
+## Requests with Avro are not sent and Errors says the subject is not found
+
+**Symptom**: The report's Errors section shows `SerializationException: Error retrieving Avro schema... (caused by RestClientException: Subject '<topic>-key' not found.; error code: 40401)`. The requests are missing from the request table, and `failedRequests` does not count them.
+
+**Fix**:
+- Register the schema under the subject the error names: `<topic>-key` for a key, `<topic>-value` for a value. The commands are in [How to test Kafka topics with Avro and Confluent Schema Registry](use-avro-and-schema-registry.md#register-the-schemas).
+- If the error says `Schema not found; error code: 40403`, the subject exists but holds another schema. Register the version the simulation sends.
+- If it started after an upgrade to `2.3.0` and names `<topic>-key`, the key's schema is registered under `<topic>-value` only. See [Migration Guide Reference](../reference/migration.md#schema-of-an-avro-key-is-looked-up-under-topic-key).
+- To make a run fail when requests are not sent, assert the number of requests, for example `details("<name>").allRequests.count.is(1000L)`.
+
 ## `NoClassDefFoundError` when sending or checking Avro
 
 **Symptom**: Compilation succeeds, but the simulation fails at runtime with `NoClassDefFoundError: io/confluent/kafka/streams/serdes/avro/GenericAvroSerde` (or `KafkaAvroSerializer`).

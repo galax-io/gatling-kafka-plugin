@@ -13,7 +13,7 @@ Version-by-version upgrade paths and breaking or behavioral changes across `gatl
 | `1.0.x` – `1.2.x` | `1.3.x` | Build-file only: Schema Registry Avro users must declare `io.confluent` artifacts and resolver with `kafka-clients` exclusion. |
 | `1.3.x` | `2.0.0` | Source-breaking removals of non-working or unreachable APIs (`send(...)` without topic, `kafka-streams-scala` transitive dep, `responseCode`, `RequestBuilder` trait, `LazyGenericAvroSerde`). |
 | `2.0.x` | `2.1.0` | No source break. Failure messages include exception types, and pre-broker rejections report under `<name> [rejected: ...]`. |
-| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. |
+| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. |
 
 ---
 
@@ -32,6 +32,30 @@ protocol.matchByValue();
 // 2.3.0 and later
 var byValue = protocol.matchByValue();
 ```
+
+### Schema of an Avro Key Is Looked Up Under `<topic>-key`
+
+`serdeClass` and `ConfluentSerdes.schemaRegistrySerde` used to look up every schema under `<topic>-value`, including the schema of a key. A key's schema is now looked up under `<topic>-key`, the subject Schema Registry's default naming gives it. Values are still looked up under `<topic>-value`.
+
+| Request | Before `2.3.0` | `2.3.0` and later |
+|---|---|---|
+| Avro key registered under `<topic>-key` | not sent | sent |
+| Avro key registered under `<topic>-value` only | sent | not sent: `Subject '<topic>-key' not found` |
+| Key of any other type | unchanged | unchanged |
+
+Affected are requests that use one of these two serdes for the key. Before upgrading, register the key's schema under `<topic>-key`; see [How to test Kafka topics with Avro and Confluent Schema Registry](../how-to/use-avro-and-schema-registry.md#register-the-schemas). A request that is not sent appears in the report's Errors section only and is not counted by `failedRequests`.
+
+`KafkaDsl.avro`, `Predef.avroSerde` and custom serdes behave as before.
+
+### Large JSON Replies Are Read in Their Own Charset
+
+`jsonPath` and `jmesPath` now apply the `content_encoding` header to replies above 200,000 bytes too. Such replies in a charset outside the UTF family, for example `windows-1251`, used to fail the check. A large reply whose header names the wrong charset used to pass when its body was UTF-8; it is now read as the header says, as small replies always were.
+
+A byte order mark at the start of a JSON reply is skipped at any size.
+
+### `avro4s` Read Failures Name the Record
+
+A payload that cannot be read fails with `SerializationException: Could not read <record> from topic <topic>: the payload is <n> bytes` and keeps the original error as its cause. It used to fail with a bare `EOFException`.
 
 ---
 

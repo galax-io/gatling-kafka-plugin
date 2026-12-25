@@ -152,7 +152,7 @@ docker compose -f docker-compose.kafka.yml down
 | `1.0.x` – `1.2.x` | `1.3.x` | Build-file only for Schema Registry Avro users: add Confluent artifacts (`7.9.10`) with `kafka-clients` excluded. |
 | `1.3.x` | `2.0.0` | Removals of topic-less `send(...)`, transitive `kafka-streams-scala`, `responseCode`, `RequestBuilder` trait, and `LazyGenericAvroSerde`. |
 | `2.0.x` | `2.1.0` | Failure messages include exception types; pre-broker rejections report under `<name> [rejected: ...]`; missing consumer `bootstrap.servers` fails before run start. |
-| `2.1.x` – `2.2.x` | `2.3.0` | Java/Kotlin `RequestReplyBuilder.check(...)`, `KafkaProtocolBuilder.matchByValue()` and `matchByMessage(extractor)` return a new builder and leave the receiver unchanged. Code that ignores the returned value no longer gets the check or matcher: use the result, e.g. `var p = protocol.matchByValue();`. |
+| `2.1.x` – `2.2.x` | `2.3.0` | Java/Kotlin `RequestReplyBuilder.check(...)`, `KafkaProtocolBuilder.matchByValue()` and `matchByMessage(extractor)` return a new builder and leave the receiver unchanged. Code that ignores the returned value no longer gets the check or matcher: use the result, e.g. `var p = protocol.matchByValue();`. `serdeClass` and `ConfluentSerdes.schemaRegistrySerde` look the schema of an Avro **key** up under `<topic>-key` instead of `<topic>-value`: register it there, or requests with an Avro key are not sent. |
 
 See [Migration Guide Reference](docs/reference/migration.md) for the complete version-by-version upgrade instructions and code replacements.
 

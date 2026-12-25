@@ -41,7 +41,7 @@ kafka("rr avro4s").requestReply
 
 ## Option 2: Confluent Schema Registry in Scala
 
-Provide an `implicit val schemaRegUrl: String` (comma-separated URLs are supported) so `Predef.serdeClass` resolves for your payload type, or define a custom `implicit val serde: Serde[MyType]` wrapping `KafkaAvroSerializer` / `KafkaAvroDeserializer`.
+Provide an `implicit val schemaRegUrl: String` (comma-separated URLs are supported, with or without spaces) so `Predef.serdeClass` resolves for your payload type, or define a custom `implicit val serde: Serde[MyType]` wrapping `KafkaAvroSerializer` / `KafkaAvroDeserializer`.
 
 ```scala
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient
@@ -92,6 +92,21 @@ If you use `Predef.avroSerde` (`Serde[GenericRecord]`) for `avroBody[GenericReco
 ```scala
 Predef.avroSerde.configure(Map("schema.registry.url" -> "http://localhost:9094").asJava, false)
 ```
+
+### Register the schemas
+
+`Predef.serdeClass` and `ConfluentSerdes.schemaRegistrySerde` do not register schemas. Before the run, register each schema under the subject of the topic you send to:
+
+- the value's schema under `<topic>-value`;
+- if the key is Avro too, the key's schema under `<topic>-key`.
+
+```bash
+curl -X POST http://localhost:9094/subjects/orders-key/versions \
+  -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
+  -d '{"schema": "{\"type\":\"record\",\"name\":\"OrderKey\",\"fields\":[{\"name\":\"id\",\"type\":\"string\"}]}"}'
+```
+
+If a request is not sent because its schema is not found, see [How to diagnose request-reply timeouts, rejections, and offset issues](troubleshoot-failures.md#requests-with-avro-are-not-sent-and-errors-says-the-subject-is-not-found).
 
 ## Option 3: Confluent Schema Registry in Java and Kotlin
 

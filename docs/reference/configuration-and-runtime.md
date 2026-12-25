@@ -81,7 +81,7 @@ Shared reply consumers are reused for identical `consumerProperties`.
 | Idle reply-channel grace period | `30000 ms` | Grace period after the last in-flight request completes before unsubscribing |
 | Shutdown executor drain timeout | `5000 ms` | Executor drain wait during simulation shutdown |
 | Schema Registry client cache capacity | `16` | `ConfluentSerdes.schemaRegistrySerde` |
-| JSON streaming threshold | `200,000 bytes` | Payload size above which `jsonPath` / `jmesPath` parse via streaming |
+| JSON streaming threshold | `200,000 bytes` | Payload size above which `jsonPath` / `jmesPath` parse a UTF-8 payload via streaming |
 
 ---
 

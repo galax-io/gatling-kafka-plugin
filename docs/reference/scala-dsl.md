@@ -282,13 +282,18 @@ Mixed into `KafkaDsl` (`org.galaxio.gatling.kafka.Predef._`).
 
 - **`ConfluentSerdes`** (`org.galaxio.gatling.kafka.request.ConfluentSerdes`):
   - `def newAvroSerde(): Serde[GenericRecord]` — constructs a new `GenericAvroSerde`. Requires `io.confluent:kafka-streams-avro-serde` on the runtime classpath.
-  - `def schemaRegistrySerde[T](schemaRegUrl: String): Serde[T]` — constructs a `Serde[T]` backed by `CachedSchemaRegistryClient(schemaRegUrl.split(',').toList.asJava, 16)` using `KafkaAvroSerializer` and `KafkaAvroDeserializer`. Requires `io.confluent:kafka-avro-serializer` on the runtime classpath.
+  - `def schemaRegistrySerde[T](schemaRegUrl: String): Serde[T]` — constructs a `Serde[T]` using `KafkaAvroSerializer` and `KafkaAvroDeserializer`. Requires `io.confluent:kafka-avro-serializer` on the runtime classpath.
+    - `schemaRegUrl`: comma-separated Schema Registry URLs. Spaces around a URL and empty parts are ignored.
+    - Subjects: a key's schema is looked up under `<topic>-key`, a value's under `<topic>-value`, also when one instance serves both.
+    - Schemas are never registered. A record whose schema is not found is not sent.
+    - One `CachedSchemaRegistryClient` (capacity 16), one key serializer, one value serializer and one deserializer are created per instance, on first use, and shared by all threads.
 
 ### `org.galaxio.gatling.kafka.avro4s`
 
 - **Signature**: `implicit def serdeAvro4s[T: SchemaFor: Encoder: Decoder]: Serde[T]`
 - **Parameters**: implicit `SchemaFor[T]`, `Encoder[T]`, `Decoder[T]` from `com.sksamuel.avro4s`.
 - **Returns**: binary Avro `Serde[T]` using `AvroOutputStream.binary[T]` and `AvroInputStream.binary[T]`.
+- **Errors**: a payload that cannot be read throws `SerializationException: Could not read <record> from topic <topic>: the payload is <n> bytes`, with the original error as its cause.
 - **Requirements**: `com.sksamuel.avro4s:avro4s-core` must be on the classpath (declared `provided` by the plugin).
 
 ---
@@ -306,9 +311,11 @@ Implicit `KafkaCheckMaterializer` instances support:
 | `bodyBytes` | `Array[Byte]` | — |
 | `bodyString` | `String` | `content_encoding` header, fallback `gatling.core.charset` |
 | `substring(...)` | `String` | `content_encoding` header, fallback `gatling.core.charset` |
-| `jsonPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.charset` (streams above 200,000 bytes) |
-| `jmesPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.charset` (streams above 200,000 bytes) |
+| `jsonPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.charset` (UTF-8 streams above 200,000 bytes) |
+| `jmesPath(...)` | `JsonNode` | `content_encoding` header, fallback `gatling.core.charset` (UTF-8 streams above 200,000 bytes) |
 | `xpath(...)` | `XdmNode` | `content_encoding` header, fallback `gatling.core.charset` |
+
+The configured charset also applies when the `content_encoding` header has no value. `jsonPath` and `jmesPath` skip a byte order mark at the start of the payload; `bodyString` and `substring` keep it.
 
 All content checks above fail on a `null` payload (tombstone) with: `"the reply carries no payload, so there is nothing to check against"`. An empty array (`Array.emptyByteArray`) is treated as a present empty payload.
 
