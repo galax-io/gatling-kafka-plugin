@@ -64,9 +64,14 @@ a mock reproduces incorrectly, and precisely the behaviors this plugin exists to
   each layer stays independently testable.
 - Control flow MUST NOT be expressed through exceptions, and dead or duplicated code MUST NOT be
   merged.
-- Comments MUST be used strictly for documentation (public API docs, docstrings, generated or
-  contract documentation), and say why, not what. They MUST NEVER explain hacks, workarounds,
-  or unclear code — fix the underlying code or design instead.
+- **Documentation-only comments:** Code comments MUST be used strictly for documentation
+  attached to packages or declarations (public API docs, docstrings, generated or contract
+  documentation) and mandatory tool directives (`// Deprecated:`, `//nolint:` with reason,
+  `//go:`, `# shellcheck disable=`, action SHA version pins, or compiler-warning suppressions).
+  Explanatory comments inside function, method, or test bodies — whether explaining what or
+  why, or excusing hacks, workarounds, or unclear code — are FORBIDDEN: fix the underlying
+  code or design so it is self-explanatory. Where code you change holds such a comment, remove
+  it and rework the code it excuses.
 - Abstraction is introduced when a second real caller exists, not in anticipation of one. In public
   API surface a speculative abstraction immediately becomes a compatibility obligation under
   Principle I.
@@ -143,4 +148,4 @@ Rationale: Maven Central is immutable; a wrong release cannot be taken back.
 - A deviation from a principle is permitted only when it is recorded in the plan's Complexity
   Tracking table with the rejected simpler alternative named.
 
-**Version**: 2.0.0 | **Ratified**: 2026-07-31 | **Last Amended**: 2026-12-13
+**Version**: 2.1.0 | **Ratified**: 2026-07-31 | **Last Amended**: 2026-12-25
