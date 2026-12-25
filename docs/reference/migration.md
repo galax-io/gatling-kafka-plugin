@@ -59,6 +59,16 @@ A byte order mark at the start of a JSON reply is skipped at any size.
 
 A payload that cannot be read fails with `SerializationException: Could not read <record> from topic <topic>: the payload is <n> bytes` and keeps the original error as its cause. An empty or truncated payload used to fail with a bare `EOFException`.
 
+### `avroBody` Failures Keep the Serde's Own Message
+
+When a serde cannot read a reply, `avroBody` now reports the exception the serde threw and its cause. It used to report the deepest cause only. This applies to every serde.
+
+| Before `2.3.0` | `2.3.0` and later |
+|---|---|
+| `... extraction crashed: j.i.EOFException` | `... extraction crashed: SerializationException: Could not read <record> from topic <topic>: the payload is 0 bytes (caused by EOFException)` |
+
+Dashboards or scripts that match the old text need the new one. Which replies fail has not changed.
+
 ---
 
 ## Upgrading to `2.1.0`

@@ -323,7 +323,7 @@ All content checks above fail on a `null` payload (tombstone) with: `"the reply 
 
 - **Signature**: `def avroBody[T: Serde]: CheckBuilder.Find[KafkaMessageCheckType, KafkaProtocolMessage, T]`
 - **Returns**: `CheckBuilder.Find` that deserializes `msg.value` using `implicitly[Serde[T]].deserializer().deserialize(msg.consumerTopic, msg.value)`.
-- **Errors**: Fails with `"the reply carries no payload, so there is nothing to check against"` when `msg.value == null`.
+- **Errors**: Fails with `"the reply carries no payload, so there is nothing to check against"` when `msg.value == null`. When the deserializer throws, fails with the exception's kind and message, followed by `(caused by ...)` when it has a cause.
 
 ### `simpleCheck`
 
