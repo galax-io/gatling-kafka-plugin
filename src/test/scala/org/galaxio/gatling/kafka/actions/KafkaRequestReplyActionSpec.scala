@@ -7,17 +7,20 @@ import io.gatling.core.CoreComponents
 import io.gatling.core.action.Action
 import io.gatling.core.actor.ActorSystem
 import io.gatling.core.config.GatlingConfiguration
-import io.gatling.core.session.Session
+import io.gatling.core.session.{GroupedSession, Session}
 import io.gatling.core.stats.RecordingStatsEngine
+import io.netty.channel.{DefaultEventLoop, EventLoop}
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.serialization.{ByteArrayDeserializer, Serdes}
+import org.galaxio.gatling.kafka.LoadThrottler
 import org.galaxio.gatling.kafka.client.{KafkaMessageTrackerPool, KafkaSender}
-import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaValueMatcher}
+import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaMessageMatcher, KafkaValueMatcher}
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
@@ -50,9 +53,10 @@ class KafkaRequestReplyActionSpec extends munit.FunSuite {
   }
 
   private final class RecordingAction(val name: String) extends Action {
-    val lastSession: AtomicReference[Session]    = new AtomicReference[Session]()
-    override def !(session: Session): Unit       = execute(session)
-    override def execute(session: Session): Unit = lastSession.set(session)
+    val lastSession: AtomicReference[Session]      = new AtomicReference[Session]()
+    val sessions: AtomicReference[Vector[Session]] = new AtomicReference(Vector.empty)
+    override def !(session: Session): Unit         = execute(session)
+    override def execute(session: Session): Unit   = { lastSession.set(session); sessions.updateAndGet(_ :+ session); () }
   }
 
   /** Records whether the record ever reached the producer. The whole point of failing early is that it must not. */
@@ -96,6 +100,7 @@ class KafkaRequestReplyActionSpec extends munit.FunSuite {
       shutDownPoolFirst: Boolean = false,
       actionClock: Clock = new StubClock(1_000L),
       timeout: FiniteDuration = 5.seconds,
+      throttledTo: Option[Int] = None,
   )(
       body: (KafkaRequestReplyAction[Array[Byte], Array[Byte]], RecordingSender, RecordingStatsEngine, RecordingAction) => Unit,
   ): Unit = {
@@ -121,7 +126,7 @@ class KafkaRequestReplyActionSpec extends munit.FunSuite {
         attributes,
         coreComponents,
         next,
-        None,
+        throttledTo.map(LoadThrottler.start(actorSystem, _)),
       )
       // Closing the ActorSystem runs the pool's termination hook on this thread, which shuts down the
       // executors acquisition needs; from then on `acquireTracker` reports failure on the calling
@@ -257,6 +262,20 @@ class KafkaRequestReplyActionSpec extends munit.FunSuite {
     }
   }
 
+  test("a request whose reply channel cannot be acquired adds none of its wait to the enclosing group") {
+    withAction(KafkaKeyMatcher, shutDownPoolFirst = true, actionClock = new SteppingClock(1_000L, 4_500L)) {
+      (action, _, statsEngine, next) =>
+        val session = GroupedSession.enter(Session("scenario", 1L, null), "orders-flow", 0L)
+        action.sendKafkaMessage("request-reply", keyedMessage, session)
+
+        assertEquals(
+          statsEngine.responses.get().map(r => (r.requestName, r.endTimestamp - r.startTimestamp)),
+          Vector("request-reply [rejected: no reply channel]" -> 3_500L),
+        )
+        assertEquals(GroupedSession.cumulated(next.lastSession.get()), Map(List("orders-flow") -> 0))
+    }
+  }
+
   test("an acquisition that times out is reported from the pool's own thread, under the derived name") {
     // The asynchronous half of the reply-channel rejection, and the one RejectionKind.NoReplyChannel's
     // scaladoc is actually about: "the whole consumer-assignment wait", the rejection whose interval
@@ -284,6 +303,99 @@ class KafkaRequestReplyActionSpec extends munit.FunSuite {
       assertEquals(sender.sends.get(), 0, "nothing is published when the channel never became available")
       assert(next.lastSession.get() != null, "the virtual user must be advanced from the pool's continuation thread")
       assert(next.lastSession.get().isFailed, "and advanced as failed")
+    }
+  }
+
+  private val Requests = 100
+
+  private def groupedUser(id: Long, eventLoop: EventLoop): Session =
+    GroupedSession.enter(Session("scenario", id, eventLoop), "orders-flow", 0L)
+
+  private def awaitSessions(next: RecordingAction, count: Int): Unit = {
+    val deadline = System.nanoTime() + 5.seconds.toNanos
+    while (next.sessions.get().size < count && System.nanoTime() < deadline) Thread.sleep(10)
+    Thread.sleep(200)
+  }
+
+  private def assertEachRequestRejectedOnce(
+      sender: RecordingSender,
+      statsEngine: RecordingStatsEngine,
+      next: RecordingAction,
+  ): Unit = {
+    val responses = statsEngine.responses.get()
+    val sessions  = next.sessions.get()
+    assertEquals(responses.size, Requests, "every request must be reported once")
+    assertEquals(
+      responses.map(r => (r.requestName, r.status)).distinct,
+      Vector("request-reply [rejected: no correlation id]" -> (KO: Status)),
+    )
+    val message   = responses.head.message.getOrElse("")
+    assert(message.contains("KafkaMessageMatcher"), s"the matcher must be named: $message")
+    assert(message.contains("IllegalStateException: boom"), s"and so must its failure: $message")
+    assertEquals(sessions.map(_.userId).sorted, (1L to Requests.toLong).toVector, "each user moves on once")
+    assert(sessions.forall(_.isFailed), "and moves on as failed")
+    assertEquals(sessions.map(GroupedSession.cumulated).distinct, Vector(Map(List("orders-flow") -> 0)))
+    assertEquals(sender.sends.get(), 0, "nothing may be published without a correlation id")
+    assertEquals(statsEngine.crashes.get(), Vector.empty)
+  }
+
+  test("requests whose matcher throws are each rejected once under throttling") {
+    withAction(KafkaMessageMatcher(_ => throw new IllegalStateException("boom")), throttledTo = Some(200)) {
+      (action, sender, statsEngine, next) =>
+        (1 to Requests).foreach(id => action.sendRequest(groupedUser(id.toLong, null)))
+        awaitSessions(next, Requests)
+
+        assertEachRequestRejectedOnce(sender, statsEngine, next)
+    }
+  }
+
+  test("requests whose matcher throws are each rejected once without throttling") {
+    val eventLoop = new DefaultEventLoop
+    try
+      withAction(KafkaMessageMatcher(_ => throw new IllegalStateException("boom"))) { (action, sender, statsEngine, next) =>
+        (1 to Requests).foreach(id => action ! groupedUser(id.toLong, eventLoop))
+        awaitSessions(next, Requests)
+
+        assertEachRequestRejectedOnce(sender, statsEngine, next)
+      }
+    finally {
+      eventLoop.shutdownGracefully(0L, 1L, TimeUnit.SECONDS)
+      ()
+    }
+  }
+
+  private def failureOf(body: => Unit): Option[Throwable] =
+    try { body; None }
+    catch { case error: Throwable => Some(error) }
+
+  test("the failure of a matcher that throws names the matcher, the error and its cause") {
+    val failing = KafkaMessageMatcher(_ => throw new IllegalStateException("boom", new RuntimeException("root")))
+    withAction(failing) { (action, _, statsEngine, _) =>
+      val escaped = failureOf(action.sendKafkaMessage("request-reply", keyedMessage, Session("scenario", 1L, null)))
+
+      assertEquals(
+        (escaped, statsEngine.responses.get().map(_.message)),
+        (
+          Option.empty[Throwable],
+          Vector(
+            Option(
+              "Cannot correlate a reply: the configured message matcher (KafkaMessageMatcher) failed for this request. " +
+                "IllegalStateException: boom (caused by RuntimeException: root)",
+            ),
+          ),
+        ),
+      )
+    }
+  }
+
+  test("a fatal error thrown by the matcher is not turned into an outcome") {
+    val fatal = new LinkageError("fatal")
+    withAction(KafkaMessageMatcher(_ => throw fatal)) { (action, _, statsEngine, next) =>
+      val escaped = failureOf(action.sendKafkaMessage("request-reply", keyedMessage, Session("scenario", 1L, null)))
+
+      assertEquals(escaped, Option[Throwable](fatal))
+      assertEquals(statsEngine.responses.get(), Vector.empty)
+      assertEquals(next.sessions.get(), Vector.empty)
     }
   }
 

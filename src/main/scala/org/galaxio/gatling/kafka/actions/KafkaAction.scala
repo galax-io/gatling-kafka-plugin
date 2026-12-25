@@ -13,6 +13,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import scala.reflect.{ClassTag, classTag}
+import scala.util.Try
 
 abstract class KafkaAction[K: ClassTag, V: ClassTag](
     attributes: KafkaAttributes[K, V],
@@ -39,58 +40,43 @@ abstract class KafkaAction[K: ClassTag, V: ClassTag](
   private val isStringType: Boolean = classTag[V].runtimeClass.getCanonicalName == "java.lang.String"
   private val isKeyString: Boolean  = classTag[K].runtimeClass.getCanonicalName == "java.lang.String"
 
-  private def serializeKey(
-      serde: Option[Serde[? <: K]],
-      keyExpression: Option[Expression[? <: K]],
-      topic: String,
-      session: Session,
-  ): Validation[Option[Array[Byte]]] =
-    if (isKeyString)
-      traverse(for {
-        serializer <- serde.asInstanceOf[Option[Serde[String]]].map(_.serializer())
-        key        <- keyExpression.asInstanceOf[Option[Expression[String]]].map(_(session))
-        keyEl       = key.flatMap(_.el[String].apply(session))
-      } yield keyEl.map(serializer.serialize(topic, _)))
-    else
-      traverse(for {
-        serializer <- serde.map(_.serializer().asInstanceOf[Serializer[K]])
-        key        <- keyExpression.map(_(session))
-      } yield key.map(serializer.serialize(topic, _)))
+  /** Serializes with whatever serializer the scenario configured. One that throws yields a failure naming its error and cause.
+    */
+  private def serialize[T](serde: Serde[? <: T], topic: String, data: T): Validation[Array[Byte]] =
+    Try(serde.serializer().asInstanceOf[Serializer[T]].serialize(topic, data))
+      .fold[Validation[Array[Byte]]](KafkaRequestFailureMessages.failureCause(_).failure, _.success)
+
+  /** Resolves a string through Gatling's expression language and leaves any other type as it is. */
+  private def resolveEl[T](data: T, isString: Boolean, session: Session): Validation[T] =
+    if (isString) data.asInstanceOf[String].el[String].apply(session).asInstanceOf[Validation[T]]
+    else data.success
+
+  /** A key expression that yields null means a request without a key, the same as no key expression at all. */
+  private def serializeKey(topic: String, session: Session): Validation[Option[Array[Byte]]] =
+    attributes.keySerde.zip(attributes.key).fold(Option.empty[Array[Byte]].success) { case (serde, expression) =>
+      expression(session).flatMap { key =>
+        if (key == null) Option.empty[Array[Byte]].success
+        else resolveEl[K](key, isKeyString, session).flatMap(serialize[K](serde, topic, _)).map(Option(_))
+      }
+    }
 
   private def serializeValue(topic: String, session: Session): Validation[Array[Byte]] =
-    if (isStringType)
-      attributes.value
-        .asInstanceOf[Expression[String]](session)
-        .flatMap(_.el[String].apply(session))
-        .map(v => attributes.valueSerde.asInstanceOf[Serde[String]].serializer().serialize(topic, v))
-    else
-      attributes
-        .value(session)
-        .map(v => attributes.valueSerde.serializer().asInstanceOf[Serializer[V]].serialize(topic, v))
+    attributes
+      .value(session)
+      .flatMap(resolveEl[V](_, isStringType, session))
+      .flatMap(serialize[V](attributes.valueSerde, topic, _))
 
+  /** A request without a key is published with a null key, never an empty one. An empty key is a value: every keyless request
+    * would share it as its correlation id (issue #167), and Kafka would place and compact the records as keyed ones.
+    */
   private def resolveToProtocolMessage: Expression[KafkaProtocolMessage] = s =>
     for {
       producerTopic <- attributes.producerTopic(s)
-      key           <- serializeKey(attributes.keySerde, attributes.key, producerTopic, s)
+      key           <- serializeKey(producerTopic, s)
       consumerTopic <- traverse(attributes.consumerTopic.map(_(s)))
       value         <- serializeValue(producerTopic, s)
       headers       <- traverse(attributes.headers.map(_(s)))
     } yield KafkaProtocolMessage(
-      // `orNull`, not an empty array. Substituting one collapsed two distinct states into one and cost
-      // both correctness and realism (issue #167):
-      //
-      //   - Correlation: an empty key is a value, and every keyless request produced the same one, so
-      //     they all shared a single slot in the tracker's correlation table. A reply resolved whichever
-      //     request happened to occupy it, crediting one virtual user with another's answer.
-      //   - The wire: an empty array is a *present* key. Kafka hashes it, and murmur2 of an empty input is
-      //     constant, so keyless records could never be placed as keyless records — and a log-compacted
-      //     topic, which requires a key, accepted records it should have rejected. How the broker places a
-      //     genuinely keyless record is its own decision and has changed across versions, so the plugin
-      //     asserts the key is absent and asserts nothing about placement.
-      //
-      // `KafkaProtocolMessage.key` has always been nullable on the consume side — `from` copies
-      // `consumerRecord.key()` verbatim, which is null for a keyless record. This makes the produce side
-      // agree with it, so no signature changes.
       key.orNull,
       value,
       producerTopic,

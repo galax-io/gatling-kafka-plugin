@@ -2,13 +2,19 @@ package org.galaxio.gatling.kafka.client
 
 import io.gatling.commons.stats.{KO, OK, Status}
 import io.gatling.commons.util.Clock
-import io.gatling.commons.validation.Validation
+import io.gatling.commons.validation._
 import io.gatling.core.check.{Check, CheckResult}
 import io.gatling.core.action.Action
-import io.gatling.core.actor.{Actor, ActorSystem}
-import io.gatling.core.session.{Expression, Session}
+import io.gatling.core.actor.{Actor, ActorSystem, Behavior}
+import io.gatling.core.session.{Expression, GroupedSession, Session}
 import io.gatling.core.stats.RecordingStatsEngine
-import org.galaxio.gatling.kafka.client.KafkaMessageTracker.{ConsumerFailure, MessageConsumed, MessagePublished, SendFailed}
+import org.galaxio.gatling.kafka.client.KafkaMessageTracker.{
+  ConsumerFailure,
+  MessageConsumed,
+  MessagePublished,
+  SendFailed,
+  TrackerMessage,
+}
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaValueMatcher}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.KafkaCheck
@@ -320,17 +326,7 @@ class KafkaMessageTrackerSpec extends munit.FunSuite {
       new KafkaMessageTracker[Array[Byte], Array[Byte]]("tracker", statsEngine, new StubClock(9_000L), KafkaKeyMatcher, None)
     val behavior    = tracker.init()
 
-    val exploding: KafkaCheck = new KafkaCheck {
-      override def check(
-          response: KafkaProtocolMessage,
-          session: Session,
-          preparedCache: java.util.Map[Any, Any],
-      ): Validation[CheckResult] = throw new RuntimeException("check blew up")
-
-      override def checkIf(condition: Expression[Boolean]): Check[KafkaProtocolMessage]                                    = this
-      override def checkIf(condition: (KafkaProtocolMessage, Session) => Validation[Boolean]): Check[KafkaProtocolMessage] =
-        this
-    }
+    val exploding = checkYielding(throw new RuntimeException("check blew up"))
 
     behavior(
       published(next, replyTimeout = 0L, requestStart = 1_000L)
@@ -589,6 +585,168 @@ class KafkaMessageTrackerSpec extends munit.FunSuite {
       "request-reply [rejected: not delivered]",
       "and it keeps the relocated name a delivery failure now carries",
     )
+  }
+
+  private def checkYielding(outcome: => Validation[CheckResult]): KafkaCheck = new KafkaCheck {
+    override def check(
+        response: KafkaProtocolMessage,
+        session: Session,
+        preparedCache: java.util.Map[Any, Any],
+    ): Validation[CheckResult] = outcome
+
+    override def checkIf(condition: Expression[Boolean]): Check[KafkaProtocolMessage]                                    = this
+    override def checkIf(condition: (KafkaProtocolMessage, Session) => Validation[Boolean]): Check[KafkaProtocolMessage] = this
+  }
+
+  private def sessionIn(groups: String*): Session =
+    groups.foldLeft(Session("scenario", 1L, null))(GroupedSession.enter(_, _, 0L))
+
+  private val RequestStart  = 1_000L
+  private val ReplyReceived = 5_000L
+  private val FailureSeen   = 8_000L
+
+  private val deliveryFailure = SendFailed("match-race".getBytes(StandardCharsets.UTF_8), "Broker unavailable")
+
+  /** Drives one request-reply, handed over at `RequestStart` by a virtual user in `session`, on a clock reading `FailureSeen`.
+    */
+  private def outcomeOf(session: Session)(
+      drive: (Behavior[TrackerMessage], MessagePublished) => Unit,
+  ): (RecordingStatsEngine, Session) = {
+    val statsEngine = new RecordingStatsEngine
+    val next        = new RecordingAction("next")
+    val tracker     = new KafkaMessageTracker[Array[Byte], Array[Byte]](
+      "tracker",
+      statsEngine,
+      new StubClock(FailureSeen),
+      KafkaKeyMatcher,
+      None,
+    )
+    drive(tracker.init(), published(next, replyTimeout = 0L, requestStart = RequestStart).copy(session = session))
+    (statsEngine, next.lastSession.get())
+  }
+
+  private def groupTimes(outcome: (RecordingStatsEngine, Session)): Map[List[String], Int] =
+    GroupedSession.cumulated(outcome._2)
+
+  test("a delivery failure reports the wait it took and adds none of it to the enclosing group") {
+    val (statsEngine, session) = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request)
+      behavior(deliveryFailure)
+    }
+
+    val responses = statsEngine.responses.get()
+    assertEquals(responses.map(_.requestName), Vector("request-reply [rejected: not delivered]"))
+    assertEquals(responses.map(_.status), Vector(KO: Status))
+    assertEquals(responses.map(r => r.endTimestamp - r.startTimestamp), Vector(FailureSeen - RequestStart))
+    assert(session.isFailed, "the virtual user must be advanced as failed")
+    assertEquals(GroupedSession.cumulated(session), Map(List("orders-flow") -> 0))
+  }
+
+  test("a delivery failure adds nothing to any of the nested groups around it") {
+    val outcome = outcomeOf(sessionIn("outer", "inner")) { (behavior, request) =>
+      behavior(request)
+      behavior(deliveryFailure)
+    }
+
+    assertEquals(groupTimes(outcome), Map(List("outer") -> 0, List("outer", "inner") -> 0))
+  }
+
+  test("a group holding an answered and an undelivered request accumulates the answered one only") {
+    val (_, answered) = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request)
+      behavior(replyFor("match-race"))
+    }
+    val outcome       = outcomeOf(answered) { (behavior, request) =>
+      behavior(request)
+      behavior(deliveryFailure)
+    }
+
+    assertEquals(groupTimes(outcome), Map(List("orders-flow") -> (ReplyReceived - RequestStart).toInt))
+  }
+
+  test("a registration with no match id is rejected by name and adds nothing to the enclosing group") {
+    val (statsEngine, session) = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request.copy(matchId = null))
+      ()
+    }
+
+    val responses = statsEngine.responses.get()
+    assertEquals(responses.map(_.requestName), Vector("request-reply [rejected: no correlation id]"))
+    assertEquals(responses.map(_.status), Vector(KO: Status))
+    assert(session.isFailed, "the virtual user must be advanced as failed")
+    assertEquals(GroupedSession.cumulated(session), Map(List("orders-flow") -> 0))
+  }
+
+  test("a reply adds exactly its request's interval to the enclosing group") {
+    val outcome = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request)
+      behavior(replyFor("match-race"))
+    }
+
+    assertEquals(groupTimes(outcome), Map(List("orders-flow") -> (ReplyReceived - RequestStart).toInt))
+  }
+
+  test("a failed check adds exactly its request's interval to the enclosing group") {
+    val (statsEngine, session) = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request.copy(checks = List(checkYielding("wrong body".failure))))
+      behavior(replyFor("match-race"))
+    }
+
+    assertEquals(statsEngine.responses.get().map(_.message), Vector(Some("wrong body")))
+    assertEquals(GroupedSession.cumulated(session), Map(List("orders-flow") -> (ReplyReceived - RequestStart).toInt))
+  }
+
+  test("a reply timeout adds exactly its request's interval to the enclosing group") {
+    withActorSystem { actorSystem =>
+      val next = new RecordingAction("next")
+      val ref  = actorSystem.actorOf(
+        KafkaMessageTracker.actor[Array[Byte], Array[Byte]](
+          "tracker",
+          new RecordingStatsEngine,
+          new StubClock(FailureSeen),
+          KafkaKeyMatcher,
+          None,
+        ),
+      )
+
+      ref ! published(next, replyTimeout = 5_000L, requestStart = RequestStart).copy(session = sessionIn("orders-flow"))
+      ref ! KafkaMessageTracker.TimeoutScan
+      val deadline = System.nanoTime() + 10_000_000_000L
+      while (next.lastSession.get() == null && System.nanoTime() < deadline) Thread.sleep(10)
+
+      assert(next.lastSession.get() != null, "the request never timed out")
+      assertEquals(
+        GroupedSession.cumulated(next.lastSession.get()),
+        Map(List("orders-flow") -> (FailureSeen - RequestStart).toInt),
+      )
+    }
+  }
+
+  test("a consumer failure adds exactly its request's interval to the enclosing group") {
+    val outcome = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request)
+      behavior(ConsumerFailure("boom"))
+    }
+
+    assertEquals(groupTimes(outcome), Map(List("orders-flow") -> (FailureSeen - RequestStart).toInt))
+  }
+
+  test("stopping the channel adds exactly the interval of the request in flight to the enclosing group") {
+    val outcome = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request)
+      behavior(KafkaMessageTracker.Stop("released by test"))
+    }
+
+    assertEquals(groupTimes(outcome), Map(List("orders-flow") -> (FailureSeen - RequestStart).toInt))
+  }
+
+  test("a reused match id adds exactly the displaced request's interval to its enclosing group") {
+    val outcome = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
+      behavior(request)
+      behavior(request.copy(token = 2L, next = new RecordingAction("replacement")))
+    }
+
+    assertEquals(groupTimes(outcome), Map(List("orders-flow") -> (FailureSeen - RequestStart).toInt))
   }
 
   private final class StubClock(now: Long) extends Clock {

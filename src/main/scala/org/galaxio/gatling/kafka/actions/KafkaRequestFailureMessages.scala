@@ -10,21 +10,21 @@ private[kafka] object KafkaRequestFailureMessages {
 
   /** A request-reply outcome in which no record reached the broker.
     *
-    * The two share the one property that matters and differ in nothing else that a report can show: neither measured the system
-    * under test. One is decided instantly, the other after the whole consumer-assignment wait, and both are relocated off the
-    * declared request name for the same reason.
+    * The three share the one property that matters: none measured the system under test. One is decided instantly, one after
+    * the whole consumer-assignment wait and one after the producer gave up. All are relocated off the declared request name and
+    * kept out of the enclosing groups' response time for the same reason.
     */
   sealed abstract class RejectionKind(val label: String)
 
   object RejectionKind {
 
-    /** The configured matcher returned nothing for this request (issue #167). Near-zero interval. */
+    /** The configured matcher returned nothing for this request (issue #167), or failed on it. Near-zero interval. */
     case object NoCorrelationId extends RejectionKind("no correlation id")
 
     /** The reply channel could not be established. Carries the real wait, which is the one that inflates a percentile. */
     case object NoReplyChannel extends RejectionKind("no reply channel")
 
-    /** The producer never delivered the record, or it was registered with no id to correlate on.
+    /** The producer never delivered the record.
       *
       * The largest of the three by sample size, and the one most easily missed: with Kafka's default `delivery.timeout.ms` of
       * two minutes, a broker outage puts a ~120 000 ms sample on every in-flight request. Those requests meet this type's
@@ -140,6 +140,16 @@ private[kafka] object KafkaRequestFailureMessages {
     */
   def missingCorrelationId(matcherName: String, remedy: String): String =
     s"Cannot correlate a reply: this request supplies no value for the configured message matcher ($matcherName). $remedy"
+
+  /** Reported when the configured matcher throws while reading a request's correlation id — in practice the function a scenario
+    * passed to `matchByMessage`.
+    *
+    * Apart from [[missingCorrelationId]] because the finding is a different one: the matcher did not come back empty, it
+    * failed, and the fix is in the error it failed with.
+    */
+  def correlationIdFailed(matcherName: String, exception: Throwable): String =
+    s"Cannot correlate a reply: the configured message matcher ($matcherName) failed for this request. " +
+      failureCause(exception)
 
   /** The remedy half of [[missingCorrelationId]], chosen from what the matcher reads.
     *

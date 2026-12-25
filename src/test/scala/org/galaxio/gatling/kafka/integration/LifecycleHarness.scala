@@ -15,6 +15,7 @@ import org.apache.kafka.clients.admin.{AdminClient, AdminClientConfig, NewTopic}
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.producer.ProducerConfig
 import org.apache.kafka.common.serialization.{ByteArrayDeserializer, ByteArraySerializer, Serdes}
+import org.galaxio.gatling.kafka.KafkaCheck
 import org.galaxio.gatling.kafka.actions.KafkaRequestReplyAction
 import org.galaxio.gatling.kafka.client.{DynamicKafkaConsumer, KafkaMessageTrackerPool, KafkaSender}
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaMatcher
@@ -177,7 +178,7 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
 
   protected def uniqueGroup(): String = s"lifecycle-${UUID.randomUUID()}"
 
-  private def withAdmin[A](bootstrap: String)(body: AdminClient => A): A = {
+  protected def withAdmin[A](bootstrap: String)(body: AdminClient => A): A = {
     val admin = AdminClient.create(Map[String, AnyRef](AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG -> bootstrap).asJava)
     try body(admin)
     finally admin.close()
@@ -248,14 +249,21 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
 
     val queues: Vector[ObservedQueue[AnyRef]] = Reflection.observeQueues(consumer)
 
-    private val coreComponents =
+    val coreComponents: CoreComponents =
       new CoreComponents(actorSystem, null, null, None, statsEngine, clock, null, GatlingConfiguration.loadForTest())
 
-    private def action(matcher: KafkaMatcher, name: String): KafkaRequestReplyAction[Array[Byte], Array[Byte]] =
+    private def action(
+        matcher: KafkaMatcher,
+        name: String,
+        next: Action,
+        checks: List[KafkaCheck],
+        replyTimeout: FiniteDuration,
+        sender: KafkaSender,
+    ): KafkaRequestReplyAction[Array[Byte], Array[Byte]] =
       new KafkaRequestReplyAction[Array[Byte], Array[Byte]](
         KafkaComponents(
           coreComponents,
-          KafkaProtocol(producerSettings(bootstrap), consumerSettings(bootstrap, group), 60.seconds, matcher),
+          KafkaProtocol(producerSettings(bootstrap), consumerSettings(bootstrap, group), replyTimeout, matcher),
           Some(pool),
           sender,
         ),
@@ -268,27 +276,36 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
           headers = None,
           keySerde = None,
           valueSerde = Serdes.ByteArray(),
-          checks = Nil,
+          checks = checks,
         ),
         coreComponents,
-        Next,
+        next,
         None,
       )
 
-    def send(matcher: KafkaMatcher, name: String): Unit =
-      action(matcher, name).sendKafkaMessage(
+    def send(
+        matcher: KafkaMatcher,
+        name: String,
+        session: Session = Session("scenario", 1L, null),
+        next: Action = Next,
+        checks: List[KafkaCheck] = Nil,
+        replyTimeout: FiniteDuration = 60.seconds,
+        requestTopic: String = Run.this.requestTopic,
+        sender: KafkaSender = Run.this.sender,
+    ): Unit =
+      action(matcher, name, next, checks, replyTimeout, sender).sendKafkaMessage(
         name,
         KafkaProtocolMessage(name.getBytes, "request".getBytes, requestTopic, replyTopic),
-        Session("scenario", 1L, null),
+        session,
       )
 
     def responses(name: String): Vector[LoggedResponse] = statsEngine.responses.get().filter(_.requestName.startsWith(name))
 
-    /** Answers the request until it is reported, then requires that it succeeded.
+    /** Answers the request until it is reported.
       *
       * Repeated because `send` returns before the reply channel exists; an answer nobody could receive proves nothing.
       */
-    def expectOk(name: String, within: FiniteDuration = 8.seconds): Unit = {
+    def answer(name: String, within: FiniteDuration = 8.seconds): Unit = {
       val deadline = System.nanoTime() + within.toNanos
       while (responses(name).isEmpty && System.nanoTime() < deadline) {
         produce(sender, replyTopic, name, "reply")
@@ -296,6 +313,11 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
         while (responses(name).isEmpty && System.nanoTime() < pause) Thread.sleep(10)
       }
       assert(responses(name).nonEmpty, s"'$name' was answered on $replyTopic for $within and never saw a reply")
+    }
+
+    /** Answers the request until it is reported, then requires that it succeeded. */
+    def expectOk(name: String, within: FiniteDuration = 8.seconds): Unit = {
+      answer(name, within)
       assertEquals(responses(name).map(_.status), Vector(OK: Status), s"unexpected outcome: ${responses(name)}")
     }
 
