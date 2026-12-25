@@ -97,7 +97,7 @@ When a request-reply fails before a record reaches the broker, it is logged unde
 
 | Condition | Reported request name |
 |---|---|
-| Configured `KafkaMatcher.requestMatch` returns `null` | `<declaredName> [rejected: no correlation id]` |
+| Configured `KafkaMatcher.requestMatch` returns `null` or throws | `<declaredName> [rejected: no correlation id]` |
 | Reply-channel acquisition fails or times out | `<declaredName> [rejected: no reply channel]` |
 | Producer callback or `send` call fails delivery | `<declaredName> [rejected: not delivered]` |
 
