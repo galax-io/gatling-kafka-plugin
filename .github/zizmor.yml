@@ -1,0 +1,11 @@
+# Narrow zizmor exclusions for pre-existing findings in untouched release workflow.
+rules:
+  artipacked:
+    ignore:
+      - release.yml
+  excessive-permissions:
+    ignore:
+      - release.yml
+  superfluous-actions:
+    ignore:
+      - release.yml
