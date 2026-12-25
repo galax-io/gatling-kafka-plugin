@@ -569,11 +569,13 @@ class ConsumerLifecycleSpec extends munit.FunSuite with LifecycleHarness {
         subject.awaitPolls(3)
         assert(!waiting.isDone, "a topic without partitions was reported")
         waiting.completeExceptionally(new RuntimeException("the owner timed out"))
-        subject.awaitPolls(2)
-        val asked   = subject.watched.positionCalls.get()
-        subject.awaitPolls(3)
 
-        assertEquals(subject.watched.positionCalls.get() - asked, 0L)
+        // The rebalance the new topic caused may still be on its way, and it resolves positions once more.
+        awaitUntil("three polls in a row ask for no position") {
+          val asked = subject.watched.positionCalls.get()
+          subject.awaitPolls(3)
+          subject.watched.positionCalls.get() == asked
+        }
       }
     }
   }
