@@ -17,10 +17,12 @@ trait KafkaMessagePreparer[P] extends Preparer[KafkaProtocolMessage, P]
 
 object KafkaMessagePreparer {
 
+  /** The charset the reply names in `content_encoding`, or the configured one when the header is absent or has no value. */
   private def messageCharset(cfg: GatlingConfiguration, msg: KafkaProtocolMessage): Validation[Charset] =
     msg.headers
       .flatMap(headers => Option(headers.lastHeader("content_encoding")))
-      .map(header => Try(Charset.forName(new String(header.value(), StandardCharsets.UTF_8))).toValidation)
+      .flatMap(header => Option(header.value()))
+      .map(name => Try(Charset.forName(new String(name, StandardCharsets.UTF_8))).toValidation)
       .getOrElse(cfg.core.charset.success)
 
   /** Reported when a check is applied to a reply that carries no payload at all.
@@ -32,10 +34,9 @@ object KafkaMessagePreparer {
     */
   private val NoPayload = "the reply carries no payload, so there is nothing to check against"
 
-  // XML-specific, and deliberately not applied to the string/JSON preparers: labelling a malformed-JSON failure
-  // "Could not parse response into a DOM Document" sends the reader looking for XML that was never involved. Those
-  // paths already return a Validation of their own (`Try(...).toValidation`, `jsonParsers.safeParse`), so they need
-  // no mapper at all.
+  /** For XML only: the string and JSON preparers return a `Validation` of their own, and this text on a malformed JSON reply
+    * would send the reader looking for XML that was never involved.
+    */
   private val XmlErrorMapper = "Could not parse response into a DOM Document: " + _
 
   /** Absent payload short-circuits to a failure; everything else keeps its existing behaviour.
@@ -61,6 +62,14 @@ object KafkaMessagePreparer {
 
   private val CharsParsingThreshold = 200 * 1000
 
+  private val ByteOrderMark = "\uFEFF"
+
+  /** Parses the reply in its own charset, whatever its size.
+    *
+    * A large reply is parsed from its bytes to save the copy, but only in UTF-8: from bytes the parser recognises the UTF
+    * family alone and has no way to be told the charset. It also skips a byte order mark only there, so in a string it is
+    * removed.
+    */
   def jsonPathPreparer(
       jsonParsers: JsonParsers,
       configuration: GatlingConfiguration,
@@ -69,16 +78,14 @@ object KafkaMessagePreparer {
       withPayload(msg) {
         messageCharset(configuration, msg)
           .flatMap(bodyCharset =>
-            if (msg.value.length > CharsParsingThreshold)
+            if (msg.value.length > CharsParsingThreshold && bodyCharset == StandardCharsets.UTF_8)
               jsonParsers.safeParse(new ByteArrayInputStream(msg.value))
             else
-              jsonParsers.safeParse(new String(msg.value, bodyCharset)),
+              jsonParsers.safeParse(new String(msg.value, bodyCharset).stripPrefix(ByteOrderMark)),
           )
       }
 
-  // These two never threw — `safely` already caught it — but they reported the absent payload as a
-  // parse error, which sends the reader looking at their document instead of at the reply. Same guard,
-  // so all five preparers give one answer to one condition (FR-009).
+  /** An absent payload is reported as such rather than as a parse error, so all preparers give one answer to one condition. */
   def xmlPreparer(configuration: GatlingConfiguration): KafkaMessagePreparer[XdmNode] =
     msg =>
       withPayload(msg) {
