@@ -1,0 +1,33 @@
+name: workflow-lint
+
+# Calls the shared reusable workflow in galax-io/.github (actionlint + zizmor + shellcheck).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/**'
+      - '.github/zizmor.yml'
+      - 'scripts/**'
+      - '.githooks/**'
+      - '**.sh'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/zizmor.yml'
+      - 'scripts/**'
+      - '.githooks/**'
+      - '**.sh'
+
+concurrency:
+  group: workflow-lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    uses: galax-io/.github/.github/workflows/reusable-workflow-lint.yml@077f46e1b3a85100b6748e0d5d191324513923e8 # v0.6.0
+    with:
+      runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
