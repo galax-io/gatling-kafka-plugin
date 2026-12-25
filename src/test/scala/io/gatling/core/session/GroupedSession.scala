@@ -7,6 +7,10 @@ package io.gatling.core.session
 object GroupedSession {
   def enter(session: Session, name: String, nowMillis: Long): Session = session.enterGroup(name, nowMillis)
 
+  /** A session inside `groups`, outermost first, all of them entered at `nowMillis`. */
+  def in(groups: Seq[String], nowMillis: Long): Session =
+    groups.foldLeft(Session("scenario", 1L, null))(enter(_, _, nowMillis))
+
   /** Accumulated response time in milliseconds, by group hierarchy. */
   def cumulated(session: Session): Map[List[String], Int] =
     session.blockStack.collect { case group: GroupBlock => group.groups -> group.cumulatedResponseTime }.toMap

@@ -3,10 +3,9 @@ package org.galaxio.gatling.kafka.client
 import io.gatling.commons.stats.{KO, OK, Status}
 import io.gatling.commons.util.Clock
 import io.gatling.commons.validation._
-import io.gatling.core.check.{Check, CheckResult}
 import io.gatling.core.action.Action
 import io.gatling.core.actor.{Actor, ActorSystem, Behavior}
-import io.gatling.core.session.{Expression, GroupedSession, Session}
+import io.gatling.core.session.{GroupedSession, Session}
 import io.gatling.core.stats.RecordingStatsEngine
 import org.galaxio.gatling.kafka.client.KafkaMessageTracker.{
   ConsumerFailure,
@@ -17,7 +16,7 @@ import org.galaxio.gatling.kafka.client.KafkaMessageTracker.{
 }
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaValueMatcher}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
-import org.galaxio.gatling.kafka.KafkaCheck
+import org.galaxio.gatling.kafka.CheckYielding
 
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
@@ -326,7 +325,7 @@ class KafkaMessageTrackerSpec extends munit.FunSuite {
       new KafkaMessageTracker[Array[Byte], Array[Byte]]("tracker", statsEngine, new StubClock(9_000L), KafkaKeyMatcher, None)
     val behavior    = tracker.init()
 
-    val exploding = checkYielding(throw new RuntimeException("check blew up"))
+    val exploding = new CheckYielding(throw new RuntimeException("check blew up"))
 
     behavior(
       published(next, replyTimeout = 0L, requestStart = 1_000L)
@@ -587,19 +586,8 @@ class KafkaMessageTrackerSpec extends munit.FunSuite {
     )
   }
 
-  private def checkYielding(outcome: => Validation[CheckResult]): KafkaCheck = new KafkaCheck {
-    override def check(
-        response: KafkaProtocolMessage,
-        session: Session,
-        preparedCache: java.util.Map[Any, Any],
-    ): Validation[CheckResult] = outcome
-
-    override def checkIf(condition: Expression[Boolean]): Check[KafkaProtocolMessage]                                    = this
-    override def checkIf(condition: (KafkaProtocolMessage, Session) => Validation[Boolean]): Check[KafkaProtocolMessage] = this
-  }
-
   private def sessionIn(groups: String*): Session =
-    groups.foldLeft(Session("scenario", 1L, null))(GroupedSession.enter(_, _, 0L))
+    GroupedSession.in(groups, 0L)
 
   private val RequestStart  = 1_000L
   private val ReplyReceived = 5_000L
@@ -688,7 +676,7 @@ class KafkaMessageTrackerSpec extends munit.FunSuite {
 
   test("a failed check adds exactly its request's interval to the enclosing group") {
     val (statsEngine, session) = outcomeOf(sessionIn("orders-flow")) { (behavior, request) =>
-      behavior(request.copy(checks = List(checkYielding("wrong body".failure))))
+      behavior(request.copy(checks = List(new CheckYielding("wrong body".failure))))
       behavior(replyFor("match-race"))
     }
 

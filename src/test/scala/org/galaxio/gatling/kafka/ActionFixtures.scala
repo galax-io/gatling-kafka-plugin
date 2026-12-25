@@ -1,9 +1,12 @@
 package org.galaxio.gatling.kafka
 
+import io.gatling.commons.validation.Validation
 import io.gatling.core.action.Action
 import io.gatling.core.actor.{ActorRef, ActorSystem}
+import io.gatling.core.check.{Check, CheckResult}
 import io.gatling.core.controller.throttle.{Hold, Jump, Throttler, Throttling, Throttlings}
-import io.gatling.core.session.Session
+import io.gatling.core.session.{Expression, Session}
+import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.duration.DurationInt
@@ -17,6 +20,18 @@ private[kafka] final class CapturingAction extends Action {
   override def execute(session: Session): Unit = { captured.updateAndGet(_ :+ session); () }
 
   def sessions: Vector[Session] = captured.get()
+}
+
+/** A check that yields `outcome` for any reply. The outcome is evaluated on every check, so it may also throw. */
+private[kafka] final class CheckYielding(outcome: => Validation[CheckResult]) extends KafkaCheck {
+  override def check(
+      response: KafkaProtocolMessage,
+      session: Session,
+      preparedCache: java.util.Map[Any, Any],
+  ): Validation[CheckResult] = outcome
+
+  override def checkIf(condition: Expression[Boolean]): Check[KafkaProtocolMessage]                                    = this
+  override def checkIf(condition: (KafkaProtocolMessage, Session) => Validation[Boolean]): Check[KafkaProtocolMessage] = this
 }
 
 private[kafka] object LoadThrottler {

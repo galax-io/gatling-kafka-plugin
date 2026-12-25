@@ -3,14 +3,14 @@ package org.galaxio.gatling.kafka.integration
 import com.dimafeng.testcontainers.ConfluentKafkaContainer
 import io.gatling.commons.stats.{KO, OK, Status}
 import io.gatling.commons.validation._
-import io.gatling.core.check.{Check, CheckResult}
-import io.gatling.core.session.{Expression, GroupedSession, Session}
+import io.gatling.core.session.{GroupedSession, Session}
 import io.netty.channel.DefaultEventLoop
-import org.apache.kafka.clients.admin.OffsetSpec
+import org.apache.kafka.clients.admin.{NewTopic, OffsetSpec}
 import org.apache.kafka.clients.producer.ProducerConfig
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.config.TopicConfig
 import org.apache.kafka.common.serialization.Serdes
-import org.galaxio.gatling.kafka.{CapturingAction, KafkaCheck}
+import org.galaxio.gatling.kafka.{CapturingAction, CheckYielding, KafkaCheck}
 import org.galaxio.gatling.kafka.actions.KafkaRequestAction
 import org.galaxio.gatling.kafka.client.KafkaSender
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaMessageMatcher}
@@ -30,9 +30,10 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
 
   private val Group           = "orders-flow"
   private val UndeliveredWait = 3.seconds
+  private val MaxMessageBytes = 1024
 
   private def sessionIn(groups: String*): Session =
-    groups.foldLeft(Session("scenario", 1L, null))(GroupedSession.enter(_, _, System.currentTimeMillis()))
+    GroupedSession.in(groups, System.currentTimeMillis())
 
   /** Keeps a record for as long as `UndeliveredWait` and then reports that it could not be delivered.
     *
@@ -127,16 +128,7 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
       assertEquals(groupTimes(next), Vector(Map(List(Group) -> intervals(run, "counted").head.toInt)))
     }
 
-  private val throwingCheck: KafkaCheck = new KafkaCheck {
-    override def check(
-        response: KafkaProtocolMessage,
-        session: Session,
-        preparedCache: java.util.Map[Any, Any],
-    ): Validation[CheckResult] = throw new IllegalStateException("check blew up")
-
-    override def checkIf(condition: Expression[Boolean]): Check[KafkaProtocolMessage]                                    = this
-    override def checkIf(condition: (KafkaProtocolMessage, Session) => Validation[Boolean]): Check[KafkaProtocolMessage] = this
-  }
+  private val throwingCheck: KafkaCheck = new CheckYielding(throw new IllegalStateException("check blew up"))
 
   test("an answered request counts towards its group") {
     withContainers(expectCounted(_, "counted-reply", OK)()(_.answer("counted")))
@@ -227,6 +219,39 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
       next,
       None,
     )
+
+  /** Publishes `body` in a group to a topic that takes at most `MaxMessageBytes`, and requires that the interval until the
+    * broker's answer is in the group's time.
+    */
+  private def expectPublishCounted(kafka: ConfluentKafkaContainer, name: String, body: Array[Byte], status: Status): Unit =
+    withRun(kafka, name) { run =>
+      val topic    = s"$name-limited"
+      val limits   = Map(TopicConfig.MAX_MESSAGE_BYTES_CONFIG -> MaxMessageBytes.toString)
+      withAdmin(run.bootstrap)(
+        _.createTopics(List(new NewTopic(topic, 1, 1.toShort).configs(limits.asJava)).asJava).all().get(30, TimeUnit.SECONDS),
+      )
+      val linger   = 50L
+      val settings = producerSettings(run.bootstrap) + (ProducerConfig.LINGER_MS_CONFIG -> linger.toString)
+      withSender(settings) { sender =>
+        val next = new CapturingAction
+        publishing(run, sender, next)
+          .sendKafkaMessage("publish", KafkaProtocolMessage("key".getBytes, body, topic, topic), sessionIn(Group))
+        awaitAdvanced(next)
+
+        assertEquals(run.responses("publish").map(r => (r.requestName, r.status)), Vector("publish" -> status))
+        assert(intervals(run, "publish").head >= linger, run.responses("publish").toString)
+        assertEquals(next.sessions.map(_.isFailed), Vector(status == KO))
+        assertEquals(groupTimes(next), Vector(Map(List(Group) -> intervals(run, "publish").head.toInt)))
+      }
+    }
+
+  test("a publish the broker acknowledges counts towards its group") {
+    withContainers(expectPublishCounted(_, "publish-acknowledged", "body".getBytes, OK))
+  }
+
+  test("a publish the broker refuses counts towards its group") {
+    withContainers(expectPublishCounted(_, "publish-refused", new Array[Byte](MaxMessageBytes * 4), KO))
+  }
 
   test("a publish the producer refuses before send returns is reported once") {
     withContainers { kafka =>
