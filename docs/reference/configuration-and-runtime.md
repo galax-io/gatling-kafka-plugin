@@ -93,11 +93,11 @@ Messages are formatted as `<SimpleClassName>: <message>` (trailing `$` stripped;
 
 ### Derived Request Names for Pre-Broker Rejections
 
-When a request-reply fails before a record reaches the broker, it is logged under a derived request name (action-side rejections `no correlation id` and `no reply channel` also skip `session.logGroupRequestTimings`):
+When a request-reply fails before a record reaches the broker, it is logged under a derived request name and skips `session.logGroupRequestTimings`, so its interval stays out of the enclosing groups' response time. This holds for all three rejections, `[rejected: not delivered]` included:
 
 | Condition | Reported request name |
 |---|---|
-| Configured `KafkaMatcher.requestMatch` returns `null` | `<declaredName> [rejected: no correlation id]` |
+| Configured `KafkaMatcher.requestMatch` returns `null` or throws | `<declaredName> [rejected: no correlation id]` |
 | Reply-channel acquisition fails or times out | `<declaredName> [rejected: no reply channel]` |
 | Producer callback or `send` call fails delivery | `<declaredName> [rejected: not delivered]` |
 

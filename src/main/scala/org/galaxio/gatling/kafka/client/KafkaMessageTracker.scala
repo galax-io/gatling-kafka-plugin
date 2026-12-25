@@ -479,6 +479,11 @@ class KafkaMessageTracker[K, V](
     *
     * `onComplete` runs in a `finally` because it is what returns the reference: skipping it on a reporting error would leave
     * the channel permanently in use, never idle and never reclaimed.
+    *
+    * @param rejection
+    *   set when no record reached the broker. The interval then measures nothing about the system under test, so it stays out
+    *   of both places a run would read it from: the response times of the declared request name, by reporting under
+    *   `KafkaRequestFailureMessages.rejectedRequestName` (issue #227), and the cumulated response time of the enclosing groups.
     */
   private def failPending(
       published: MessagePublished,
@@ -493,17 +498,20 @@ class KafkaMessageTracker[K, V](
         now,
         KO,
         published.next,
-        // A rejection reports under a name of its own, for the reason the action's own rejections do: no
-        // record reached the broker, so the interval measures nothing about the system under test and must
-        // not join the declared name's response-time digest (issue #227). Delivery failure is the largest
-        // instance of that — at Kafka's default `delivery.timeout.ms` a broker outage puts a two-minute
-        // sample on every in-flight request — and it was the one left behind when the action-side twins
-        // moved.
         rejection.fold(published.requestName)(KafkaRequestFailureMessages.rejectedRequestName(published.requestName, _)),
         Some(message),
+        recordGroupTimings = rejection.isEmpty,
       )
     finally published.onComplete()
 
+  /** Reports one outcome and advances the virtual user.
+    *
+    * The response code is always `None`: every OSS writer of Gatling drops it, so a failure's kind travels in `message`, where
+    * a report shows it (issue #254).
+    *
+    * @param recordGroupTimings
+    *   whether the interval is added to the cumulated response time of every group around the request.
+    */
   private def executeNext(
       session: Session,
       sentTimestamp: Long,
@@ -512,6 +520,7 @@ class KafkaMessageTracker[K, V](
       next: Action,
       requestName: String,
       message: Option[String],
+      recordGroupTimings: Boolean = true,
   ): Unit = {
     statsEngine.logResponse(
       session.scenario,
@@ -520,13 +529,9 @@ class KafkaMessageTracker[K, V](
       sentTimestamp,
       receivedTimestamp,
       status,
-      // Gatling's response-code slot. Every OSS writer drops it — the file serializer writes groups,
-      // name, timestamps, status and message and nothing more, and the record the report parses back
-      // has no field for it — so a failure's kind goes in the message, where it is actually shown
-      // (issue #254). Do not repopulate this without first checking that a report can display it.
       None,
       message,
     )
-    next ! session.logGroupRequestTimings(sentTimestamp, receivedTimestamp)
+    next ! (if (recordGroupTimings) session.logGroupRequestTimings(sentTimestamp, receivedTimestamp) else session)
   }
 }

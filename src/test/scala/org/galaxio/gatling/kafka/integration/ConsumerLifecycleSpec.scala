@@ -107,6 +107,17 @@ class ConsumerLifecycleSpec extends munit.FunSuite with LifecycleHarness {
       awaitUntil(s"$count more polls")(watched.polls.get() >= target)
     }
 
+    /** Waits until `count` polls in a row ask for no position.
+      *
+      * A rebalance that a change of the subscription caused can end several polls later, and it resolves positions once more.
+      */
+    def awaitPollsWithoutPositions(count: Long): Unit =
+      awaitUntil(s"$count polls in a row ask for no position") {
+        val asked = watched.positionCalls.get()
+        awaitPolls(count)
+        watched.positionCalls.get() == asked
+      }
+
     def failureLatched: Boolean =
       Reflection.read(consumer, "consumerFailure").asInstanceOf[AtomicReference[Exception]].get() != null
 
@@ -569,11 +580,8 @@ class ConsumerLifecycleSpec extends munit.FunSuite with LifecycleHarness {
         subject.awaitPolls(3)
         assert(!waiting.isDone, "a topic without partitions was reported")
         waiting.completeExceptionally(new RuntimeException("the owner timed out"))
-        subject.awaitPolls(2)
-        val asked   = subject.watched.positionCalls.get()
-        subject.awaitPolls(3)
 
-        assertEquals(subject.watched.positionCalls.get() - asked, 0L)
+        subject.awaitPollsWithoutPositions(3)
       }
     }
   }

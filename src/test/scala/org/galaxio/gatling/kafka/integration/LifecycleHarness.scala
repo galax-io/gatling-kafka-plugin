@@ -11,10 +11,13 @@ import io.gatling.core.actor.ActorSystem
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.session.Session
 import io.gatling.core.stats.{LoggedResponse, RecordingStatsEngine}
-import org.apache.kafka.clients.admin.{AdminClient, AdminClientConfig, NewTopic}
+import org.apache.kafka.clients.admin.{AdminClient, AdminClientConfig, NewTopic, OffsetSpec}
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.producer.ProducerConfig
+import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.errors.RetriableException
 import org.apache.kafka.common.serialization.{ByteArrayDeserializer, ByteArraySerializer, Serdes}
+import org.galaxio.gatling.kafka.KafkaCheck
 import org.galaxio.gatling.kafka.actions.KafkaRequestReplyAction
 import org.galaxio.gatling.kafka.client.{DynamicKafkaConsumer, KafkaMessageTrackerPool, KafkaSender}
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaMatcher
@@ -28,6 +31,7 @@ import java.util.concurrent.{
   AbstractExecutorService,
   ConcurrentLinkedQueue,
   CountDownLatch,
+  ExecutionException,
   ExecutorService,
   Future,
   ScheduledFuture,
@@ -36,6 +40,7 @@ import java.util.concurrent.{
 import java.util.{AbstractQueue, UUID}
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
+import scala.util.{Failure, Success, Try}
 
 /** A point a thread stops at until the test lets it go. */
 private[integration] final class Gate {
@@ -177,16 +182,32 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
 
   protected def uniqueGroup(): String = s"lifecycle-${UUID.randomUUID()}"
 
-  private def withAdmin[A](bootstrap: String)(body: AdminClient => A): A = {
+  protected def withAdmin[A](bootstrap: String)(body: AdminClient => A): A = {
     val admin = AdminClient.create(Map[String, AnyRef](AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG -> bootstrap).asJava)
     try body(admin)
     finally admin.close()
   }
 
+  /** Creates the topics and returns once the leader of every partition answers.
+    *
+    * The broker confirms a creation before it leads the new partitions, and until then a client asking for their offsets is
+    * refused and backs off. A test that measures a subscription would measure that as well.
+    */
   protected def createTopics(bootstrap: String, partitions: Int, names: String*): Unit =
     withAdmin(bootstrap) { admin =>
       admin.createTopics(names.map(new NewTopic(_, partitions, 1.toShort)).asJava).all().get(30, TimeUnit.SECONDS)
-      ()
+      val created = for (name <- names; partition <- 0 until partitions) yield new TopicPartition(name, partition)
+      awaitUntil(s"every partition of ${names.mkString(", ")} has a leader that answers", 30.seconds)(
+        leadersAnswer(admin, created),
+      )
+    }
+
+  /** Whether the leaders of all `partitions` answer. A refusal the broker calls temporary is a no, any other one is thrown. */
+  private def leadersAnswer(admin: AdminClient, partitions: Seq[TopicPartition]): Boolean =
+    Try(admin.listOffsets(partitions.map(_ -> OffsetSpec.latest()).toMap.asJava).all().get(30, TimeUnit.SECONDS)) match {
+      case Success(_)                                                                                => true
+      case Failure(refused: ExecutionException) if refused.getCause.isInstanceOf[RetriableException] => false
+      case Failure(unexpected)                                                                       => throw unexpected
     }
 
   /** The topics the broker currently assigns to the members of `group`. */
@@ -248,14 +269,21 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
 
     val queues: Vector[ObservedQueue[AnyRef]] = Reflection.observeQueues(consumer)
 
-    private val coreComponents =
+    val coreComponents: CoreComponents =
       new CoreComponents(actorSystem, null, null, None, statsEngine, clock, null, GatlingConfiguration.loadForTest())
 
-    private def action(matcher: KafkaMatcher, name: String): KafkaRequestReplyAction[Array[Byte], Array[Byte]] =
+    private def action(
+        matcher: KafkaMatcher,
+        name: String,
+        next: Action,
+        checks: List[KafkaCheck],
+        replyTimeout: FiniteDuration,
+        sender: KafkaSender,
+    ): KafkaRequestReplyAction[Array[Byte], Array[Byte]] =
       new KafkaRequestReplyAction[Array[Byte], Array[Byte]](
         KafkaComponents(
           coreComponents,
-          KafkaProtocol(producerSettings(bootstrap), consumerSettings(bootstrap, group), 60.seconds, matcher),
+          KafkaProtocol(producerSettings(bootstrap), consumerSettings(bootstrap, group), replyTimeout, matcher),
           Some(pool),
           sender,
         ),
@@ -268,27 +296,36 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
           headers = None,
           keySerde = None,
           valueSerde = Serdes.ByteArray(),
-          checks = Nil,
+          checks = checks,
         ),
         coreComponents,
-        Next,
+        next,
         None,
       )
 
-    def send(matcher: KafkaMatcher, name: String): Unit =
-      action(matcher, name).sendKafkaMessage(
+    def send(
+        matcher: KafkaMatcher,
+        name: String,
+        session: Session = Session("scenario", 1L, null),
+        next: Action = Next,
+        checks: List[KafkaCheck] = Nil,
+        replyTimeout: FiniteDuration = 60.seconds,
+        requestTopic: String = Run.this.requestTopic,
+        sender: KafkaSender = Run.this.sender,
+    ): Unit =
+      action(matcher, name, next, checks, replyTimeout, sender).sendKafkaMessage(
         name,
         KafkaProtocolMessage(name.getBytes, "request".getBytes, requestTopic, replyTopic),
-        Session("scenario", 1L, null),
+        session,
       )
 
     def responses(name: String): Vector[LoggedResponse] = statsEngine.responses.get().filter(_.requestName.startsWith(name))
 
-    /** Answers the request until it is reported, then requires that it succeeded.
+    /** Answers the request until it is reported.
       *
       * Repeated because `send` returns before the reply channel exists; an answer nobody could receive proves nothing.
       */
-    def expectOk(name: String, within: FiniteDuration = 8.seconds): Unit = {
+    def answer(name: String, within: FiniteDuration = 8.seconds): Unit = {
       val deadline = System.nanoTime() + within.toNanos
       while (responses(name).isEmpty && System.nanoTime() < deadline) {
         produce(sender, replyTopic, name, "reply")
@@ -296,6 +333,11 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
         while (responses(name).isEmpty && System.nanoTime() < pause) Thread.sleep(10)
       }
       assert(responses(name).nonEmpty, s"'$name' was answered on $replyTopic for $within and never saw a reply")
+    }
+
+    /** Answers the request until it is reported, then requires that it succeeded. */
+    def expectOk(name: String, within: FiniteDuration = 8.seconds): Unit = {
+      answer(name, within)
       assertEquals(responses(name).map(_.status), Vector(OK: Status), s"unexpected outcome: ${responses(name)}")
     }
 

@@ -15,6 +15,8 @@ final case class LoggedResponse(
     message: Option[String],
 )
 
+final case class LoggedCrash(requestName: String, error: String)
+
 /** Records what a Gatling run can actually show of a request, and nothing more.
   *
   * `LoggedResponse` keeps request name, both instants, status and message — which is exactly the set Gatling itself persists.
@@ -23,12 +25,13 @@ final case class LoggedResponse(
   * therefore not a simplification — it mirrors the real writer, and a spec that asserted on it would be asserting on a value no
   * report can display.
   *
-  * `logRequestCrash` is a no-op for the same reason: it emits an error event carrying only a message and a timestamp, outside
+  * `logRequestCrash` is recorded apart, in `crashes`: it emits an error event carrying only a message and a timestamp, outside
   * the failed-request total, outside the request table and outside every assertion path. A reporting site that switched to it
-  * would show up here as a missing response, which is the correct signal.
+  * shows up here as a missing response and an extra crash.
   */
 final class RecordingStatsEngine extends StatsEngine {
   val responses: AtomicReference[Vector[LoggedResponse]] = new AtomicReference(Vector.empty)
+  val crashes: AtomicReference[Vector[LoggedCrash]]      = new AtomicReference(Vector.empty)
 
   override def start(): Unit = ()
 
@@ -60,5 +63,8 @@ final class RecordingStatsEngine extends StatsEngine {
 
   override def logGroupEnd(scenario: String, groupBlock: GroupBlock, exitTimestamp: Long): Unit = ()
 
-  override def logRequestCrash(scenario: String, groups: List[String], requestName: String, error: String): Unit = ()
+  override def logRequestCrash(scenario: String, groups: List[String], requestName: String, error: String): Unit = {
+    crashes.updateAndGet(_ :+ LoggedCrash(requestName, error))
+    ()
+  }
 }

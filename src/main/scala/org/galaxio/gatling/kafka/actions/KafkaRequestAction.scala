@@ -1,6 +1,6 @@
 package org.galaxio.gatling.kafka.actions
 
-import io.gatling.commons.stats.{KO, OK}
+import io.gatling.commons.stats.{KO, OK, Status}
 import io.gatling.commons.util.Clock
 import io.gatling.core.CoreComponents
 import io.gatling.core.action.Action
@@ -12,7 +12,9 @@ import org.galaxio.gatling.kafka.protocol.KafkaComponents
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
+import java.util.concurrent.atomic.AtomicBoolean
 import scala.reflect.ClassTag
+import scala.util.control.NonFatal
 
 final class KafkaRequestAction[K: ClassTag, V: ClassTag](
     val components: KafkaComponents,
@@ -26,48 +28,52 @@ final class KafkaRequestAction[K: ClassTag, V: ClassTag](
   val statsEngine: StatsEngine = coreComponents.statsEngine
   val clock: Clock             = coreComponents.clock
 
+  /** Publishes the record and reports the request exactly once.
+    *
+    * The producer can signal one record twice, and from two threads: `send` throws after the record was already buffered, and
+    * the delivery callback for it follows from the producer's own thread. The first signal is the outcome; a later failure is
+    * only logged. A failure is reported the same way whether it was thrown or passed to the callback.
+    */
   override def sendKafkaMessage(requestNameString: String, protocolMessage: KafkaProtocolMessage, session: Session): Unit = {
     val requestStartDate = clock.nowMillis
-    components.sender.send(protocolMessage)(
-      metadata => {
-        val requestEndDate = clock.nowMillis
-        if (logger.underlying.isDebugEnabled) {
-          logger.debug(
-            s"Record sent user=${session.userId} key=${describeBytes(protocolMessage.key)} topic=${metadata.topic()}",
-          )
-          logger.trace(describeMessage(protocolMessage))
-        }
+    val reported         = new AtomicBoolean(false)
 
+    def report(status: Status, message: Option[String]): Unit =
+      if (reported.compareAndSet(false, true)) {
+        val requestEndDate = clock.nowMillis
         statsEngine.logResponse(
           session.scenario,
           session.groups,
           requestNameString,
           startTimestamp = requestStartDate,
           endTimestamp = requestEndDate,
-          OK,
+          status,
           None,
-          None,
+          message,
         )
-        next ! session.logGroupRequestTimings(requestStartDate, requestEndDate)
-      },
-      exception => {
-        val requestEndDate = clock.nowMillis
-        val errorMessage   = KafkaRequestFailureMessages.sendFailure(exception)
+        val timed          = session.logGroupRequestTimings(requestStartDate, requestEndDate)
+        next ! (if (status == KO) timed.markAsFailed else timed)
+      }
 
-        logger.error(errorMessage, exception)
+    def reportSendFailure(exception: Throwable): Unit = {
+      val errorMessage = KafkaRequestFailureMessages.sendFailure(exception)
+      logger.error(errorMessage, exception)
+      report(KO, Some(errorMessage))
+    }
 
-        statsEngine.logResponse(
-          session.scenario,
-          session.groups,
-          requestNameString,
-          startTimestamp = requestStartDate,
-          endTimestamp = requestEndDate,
-          KO,
-          None,
-          Some(errorMessage),
-        )
-        next ! session.logGroupRequestTimings(requestStartDate, requestEndDate).markAsFailed
-      },
-    )
+    try
+      components.sender.send(protocolMessage)(
+        metadata => {
+          report(OK, None)
+          if (logger.underlying.isDebugEnabled) {
+            logger.debug(
+              s"Record sent user=${session.userId} key=${describeBytes(protocolMessage.key)} topic=${metadata.topic()}",
+            )
+            logger.trace(describeMessage(protocolMessage))
+          }
+        },
+        reportSendFailure,
+      )
+    catch { case NonFatal(e) => reportSendFailure(e) }
   }
 }
