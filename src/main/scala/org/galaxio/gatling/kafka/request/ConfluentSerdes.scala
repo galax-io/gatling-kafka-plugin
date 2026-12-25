@@ -1,7 +1,7 @@
 package org.galaxio.gatling.kafka.request
 
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient
-import io.confluent.kafka.serializers.{KafkaAvroDeserializer, KafkaAvroSerializer}
+import io.confluent.kafka.serializers.{AbstractKafkaSchemaSerDeConfig, KafkaAvroDeserializer, KafkaAvroSerializer}
 import io.confluent.kafka.streams.serdes.avro.GenericAvroSerde
 import org.apache.avro.generic.GenericRecord
 import org.apache.kafka.common.serialization.{Deserializer, Serde, Serializer}
@@ -36,21 +36,39 @@ object ConfluentSerdes {
 
   /** Serde for a type whose schema is registered in the Schema Registry at `schemaRegUrl`.
     *
+    * A key's schema is looked up under `<topic>-key` and a value's under `<topic>-value`, also when one instance serves both.
+    * Schemas are never registered: a record whose schema the registry does not know is refused.
+    *
+    * The registry client, both serializers and the deserializer are created once, on first use, and shared by all threads. They
+    * are asked for on every record, and a new client starts with an empty schema cache, so creating them per call would cost a
+    * registry round trip per record.
+    *
     * @param schemaRegUrl
-    *   comma-separated Schema Registry base URLs
+    *   comma-separated Schema Registry base URLs; spaces around them are ignored
     */
-  def schemaRegistrySerde[T](schemaRegUrl: String): Serde[T] = new Serde[T] {
-    // One client per serde, not one per accessor call. `serializer()` and `deserializer()` are invoked per message
-    // (KafkaAction.serializeKey/serializeValue, AvroBodyCheckBuilder, KafkaMessagePreparer), so a `def` here handed every
-    // record a client whose schema cache was empty by construction — turning the "Cached" client into a Schema Registry
-    // round trip per record, inside the hot path of a load generator. CachedSchemaRegistryClient is thread-safe.
-    private lazy val client: CachedSchemaRegistryClient =
-      new CachedSchemaRegistryClient(schemaRegUrl.split(',').toList.asJava, 16)
+  def schemaRegistrySerde[T](schemaRegUrl: String): Serde[T] = new KeyAwareSerde[T] {
+    private val urls: List[String] = schemaRegUrl.split(',').toList.map(_.trim).filter(_.nonEmpty)
 
-    override def serializer(): Serializer[T] =
-      new KafkaAvroSerializer(client).asInstanceOf[Serializer[T]]
+    private lazy val client: CachedSchemaRegistryClient = new CachedSchemaRegistryClient(urls.asJava, 16)
 
-    override def deserializer(): Deserializer[T] =
-      new KafkaAvroDeserializer(client).asInstanceOf[Deserializer[T]]
+    private lazy val forKeys: Serializer[T]      = avroSerializer(isKey = true)
+    private lazy val forValues: Serializer[T]    = avroSerializer(isKey = false)
+    private lazy val forReading: Deserializer[T] = new KafkaAvroDeserializer(client).asInstanceOf[Deserializer[T]]
+
+    private def avroSerializer(isKey: Boolean): Serializer[T] = {
+      val settings = Map(
+        AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG -> urls.mkString(","),
+        AbstractKafkaSchemaSerDeConfig.AUTO_REGISTER_SCHEMAS      -> false,
+      )
+      val avro     = new KafkaAvroSerializer(client)
+      avro.configure(settings.asJava, isKey)
+      avro.asInstanceOf[Serializer[T]]
+    }
+
+    override def keySerializer(): Serializer[T] = forKeys
+
+    override def serializer(): Serializer[T] = forValues
+
+    override def deserializer(): Deserializer[T] = forReading
   }
 }

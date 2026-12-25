@@ -131,6 +131,13 @@ final class PlainClasspathIsolationSpec extends munit.FunSuite {
     ): Unit
   }
 
+  test("choosing the serializer for a key needs no Confluent artifact") {
+    val cls    = initialiseUnderDenyingLoader("org.galaxio.gatling.kafka.request.KeyAwareSerde$", denyingLoader)
+    val serde  = org.apache.kafka.common.serialization.Serdes.String()
+    val choose = cls.getMethod("keySerializerOf", classOf[org.apache.kafka.common.serialization.Serde[_]])
+    assertEquals(choose.invoke(cls.getField("MODULE$").get(null), serde), serde.serializer(): AnyRef)
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Where the failure lands.
   //

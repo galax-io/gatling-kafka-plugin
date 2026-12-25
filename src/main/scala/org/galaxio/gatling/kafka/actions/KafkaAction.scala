@@ -7,9 +7,9 @@ import io.gatling.core.controller.throttle.Throttler
 import io.gatling.core.session.{Expression, Session}
 import io.gatling.core.session.el._
 import io.gatling.core.util.NameGen
-import org.apache.kafka.common.serialization.{Serde, Serializer}
+import org.apache.kafka.common.serialization.Serializer
 import org.galaxio.gatling.kafka.KafkaLogging
-import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
+import org.galaxio.gatling.kafka.request.{KafkaProtocolMessage, KeyAwareSerde}
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import scala.reflect.{ClassTag, classTag}
@@ -40,10 +40,11 @@ abstract class KafkaAction[K: ClassTag, V: ClassTag](
   private val isStringType: Boolean = classTag[V].runtimeClass.getCanonicalName == "java.lang.String"
   private val isKeyString: Boolean  = classTag[K].runtimeClass.getCanonicalName == "java.lang.String"
 
-  /** Serializes with whatever serializer the scenario configured. One that throws yields a failure naming its error and cause.
+  /** Serializes with whatever serializer the scenario configured. One that throws, or cannot be created, yields a failure
+    * naming its error and cause.
     */
-  private def serialize[T](serde: Serde[? <: T], topic: String, data: T): Validation[Array[Byte]] =
-    Try(serde.serializer().asInstanceOf[Serializer[T]].serialize(topic, data))
+  private def serialize[T](serializer: => Serializer[? <: T], topic: String, data: T): Validation[Array[Byte]] =
+    Try(serializer.asInstanceOf[Serializer[T]].serialize(topic, data))
       .fold[Validation[Array[Byte]]](KafkaRequestFailureMessages.failureCause(_).failure, _.success)
 
   /** Resolves a string through Gatling's expression language and leaves any other type as it is. */
@@ -56,7 +57,10 @@ abstract class KafkaAction[K: ClassTag, V: ClassTag](
     attributes.keySerde.zip(attributes.key).fold(Option.empty[Array[Byte]].success) { case (serde, expression) =>
       expression(session).flatMap { key =>
         if (key == null) Option.empty[Array[Byte]].success
-        else resolveEl[K](key, isKeyString, session).flatMap(serialize[K](serde, topic, _)).map(Option(_))
+        else
+          resolveEl[K](key, isKeyString, session)
+            .flatMap(serialize[K](KeyAwareSerde.keySerializerOf(serde), topic, _))
+            .map(Option(_))
       }
     }
 
@@ -64,7 +68,7 @@ abstract class KafkaAction[K: ClassTag, V: ClassTag](
     attributes
       .value(session)
       .flatMap(resolveEl[V](_, isStringType, session))
-      .flatMap(serialize[V](attributes.valueSerde, topic, _))
+      .flatMap(serialize[V](attributes.valueSerde.serializer(), topic, _))
 
   /** A request without a key is published with a null key, never an empty one. An empty key is a value: every keyless request
     * would share it as its correlation id (issue #167), and Kafka would place and compact the records as keyed ones.
