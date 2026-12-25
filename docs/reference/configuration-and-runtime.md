@@ -73,7 +73,7 @@ Shared reply consumers are reused for identical `consumerProperties`.
 | Parameter | Value | Where applied |
 |---|---|---|
 | Default protocol timeout | `60.seconds` | `KafkaProtocolBuilder.properties`, `withDefaultTimeout` |
-| Reply consumer poll timeout | `1000 ms` | Shared reply consumer poll loop |
+| Reply consumer poll timeout | `100 ms` | Shared reply consumer poll loop |
 | Reply consumer idle backoff | `1000 ms` | Shared reply consumer when no topics are subscribed |
 | Fetch-position pass budget | `10000 ms` | Readiness check across all assigned partitions |
 | Reply-timeout scan interval | `1000 ms` | Periodic timeout check per active reply channel |

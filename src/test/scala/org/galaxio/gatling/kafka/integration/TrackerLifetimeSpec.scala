@@ -198,8 +198,15 @@ class TrackerLifetimeSpec extends munit.FunSuite with TestContainerForAll {
   private def registrationFor(pool: KafkaMessageTrackerPool, topic: String, matcher: KafkaMatcher): AnyRef = {
     val field = classOf[KafkaMessageTrackerPool].getDeclaredField("trackers")
     field.setAccessible(true)
-    val outer = field.get(pool).asInstanceOf[java.util.Map[String, java.util.Map[AnyRef, AnyRef]]]
-    val inner = outer.get(topic)
+    val outer = field.get(pool).asInstanceOf[java.util.Map[String, AnyRef]]
+    val inner = outer.get(topic) match {
+      case null                     => null
+      case map: java.util.Map[_, _] => map.asInstanceOf[java.util.Map[AnyRef, AnyRef]]
+      case entry                    =>
+        val channels = entry.getClass.getDeclaredField("channels")
+        channels.setAccessible(true)
+        channels.get(entry).asInstanceOf[java.util.Map[AnyRef, AnyRef]]
+    }
     if (inner == null) null
     else {
       // Keys are the pool's private matcher wrapper; unwrap by reflection so distinct matcher
