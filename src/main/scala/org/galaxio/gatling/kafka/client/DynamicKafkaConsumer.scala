@@ -1,7 +1,7 @@
 package org.galaxio.gatling.kafka.client
 
 import com.typesafe.scalalogging.StrictLogging
-import org.apache.kafka.clients.consumer.{ConsumerRebalanceListener, ConsumerRecord, KafkaConsumer}
+import org.apache.kafka.clients.consumer.{ConsumerRebalanceListener, ConsumerRecord, ConsumerRecords, KafkaConsumer}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.errors.WakeupException
 
@@ -9,7 +9,7 @@ import java.time.Duration
 import java.util
 import java.util.Properties
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
-import java.util.concurrent.{CompletableFuture, ConcurrentHashMap, ConcurrentLinkedQueue}
+import java.util.concurrent.{CompletableFuture, ConcurrentHashMap, ConcurrentLinkedQueue, TimeUnit}
 import scala.collection.mutable
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
@@ -27,11 +27,27 @@ object DynamicKafkaConsumer {
     new DynamicKafkaConsumer[K, V](settings, topics, onRecord, onFailure)
   }
 
+  /** One change of the subscription. Changes are applied in the order they were submitted. */
+  private sealed trait SubscriptionChange
+  private final case class Subscribe(topic: String, readiness: CompletableFuture[Void]) extends SubscriptionChange
+  private final case class Unsubscribe(topic: String)                                   extends SubscriptionChange
+
+  /** How long one `poll` may wait for records, and so how long a new subscription request can wait behind a silent topic before
+    * the consumer looks at it. Records end the wait at once, so this does not delay a reply.
+    */
+  private val pollTimeout: Duration = Duration.ofMillis(100L)
+
+  /** How long a changed subscription may wait for its assignment before the next change is applied regardless. A bound, not an
+    * expectation: a rebalance normally ends the wait much sooner.
+    */
+  private val assignmentWaitMillis: Long = 1000L
+
   /** Backstop for an idle turn, in case a signal is ever missed.
     *
-    * Not the mechanism: `requestTopicSubscription`, `removeTopicSubscription` and `close` all wake the waiting turn directly,
-    * so a newly requested topic is picked up at once and shutdown is not delayed. Kept long rather than short precisely because
-    * nothing depends on it — an idle consumer should cost nothing.
+    * It bounds only the turns of a consumer that is subscribed to nothing. `requestTopicSubscription`,
+    * `removeTopicSubscription` and `close` all wake such a turn directly, so the first topic is picked up at once and shutdown
+    * is not delayed. Kept long rather than short precisely because nothing depends on it — an idle consumer should cost
+    * nothing.
     */
   private val idleBackoffMillis: Long = 1000L
 
@@ -53,12 +69,10 @@ final class DynamicKafkaConsumer[K, V] private (
     onRecord: ConsumerRecord[K, V] => Unit,
     onFailure: Exception => Unit,
 ) extends Runnable with AutoCloseable with StrictLogging {
+  import DynamicKafkaConsumer.{SubscriptionChange, Subscribe, Unsubscribe}
 
-  private val topicsQueue: java.util.Queue[(String, CompletableFuture[Void])] =
-    new ConcurrentLinkedQueue[(String, CompletableFuture[Void])]()
-  topicsQueue.addAll(topics.map((_, CompletableFuture.completedFuture[Void](null))).asJava)
-
-  private val topicsToRemove: java.util.Queue[String] = new ConcurrentLinkedQueue[String]()
+  private val topicsQueue: java.util.Queue[SubscriptionChange] = new ConcurrentLinkedQueue[SubscriptionChange]()
+  topicsQueue.addAll(topics.map(Subscribe(_, CompletableFuture.completedFuture[Void](null))).asJava)
 
   /** Readiness waiting for its topic to show up in the assignment.
     *
@@ -74,6 +88,29 @@ final class DynamicKafkaConsumer[K, V] private (
     */
   @volatile private var subscribedToAnything: Boolean = false
 
+  /** Whether `position` has succeeded for every partition since the assignment last changed. Used by the consumer thread only.
+    */
+  private var positionsResolved: Boolean = false
+
+  /** Until when (`System.nanoTime`) further subscription changes wait their turn. Used by the consumer thread only.
+    *
+    * Each change makes the group rebalance, and a rebalance discards the fetches in progress. Changes applied one after another
+    * would therefore keep every subscribed topic from ever delivering, for as long as new topics keep being requested. So a
+    * change waits for the assignment of the previous one, and then leaves that assignment one poll's time to receive on.
+    */
+  private var changesHeldUntil: Long = System.nanoTime()
+
+  private def holdChanges(millis: Long): Unit =
+    changesHeldUntil = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
+
+  private def heldNanos: Long = math.max(0L, changesHeldUntil - System.nanoTime())
+
+  /** Ends together with the hold on subscription changes, so that a waiting request is not kept for another poll. */
+  private def nextPollTimeout: Duration = {
+    val held = Duration.ofNanos(heldNanos)
+    if (held.isZero || held.compareTo(DynamicKafkaConsumer.pollTimeout) > 0) DynamicKafkaConsumer.pollTimeout else held
+  }
+
   /** Signalled when there is work to do or the consumer is closing, so an idle turn does not have to wait out a fixed backoff.
     */
   private val idleSignal = new Object
@@ -83,7 +120,7 @@ final class DynamicKafkaConsumer[K, V] private (
   private val consumerFailure: AtomicReference[Exception] = new AtomicReference[Exception](null)
 
   def removeTopicSubscription(topic: String): Unit = {
-    topicsToRemove.add(topic)
+    topicsQueue.add(Unsubscribe(topic))
     signalWork()
   }
 
@@ -107,7 +144,7 @@ final class DynamicKafkaConsumer[K, V] private (
     subscriptionUnavailable match {
       case Some(cause) => readiness.completeExceptionally(cause)
       case None        =>
-        this.topicsQueue.add((topic, readiness))
+        this.topicsQueue.add(Subscribe(topic, readiness))
         signalWork()
         // A failure or close racing with the enqueue above would have drained the queue before this
         // entry landed in it, leaving the future pending forever; resolve it here instead.
@@ -123,12 +160,21 @@ final class DynamicKafkaConsumer[K, V] private (
     else None
   }
 
+  /** Takes the changes submitted so far, in order. `close` and the consumer thread may both be here: each change goes to one of
+    * them.
+    */
+  private def drainChanges(take: SubscriptionChange => Unit): Unit = {
+    var change = topicsQueue.poll()
+    while (change != null) {
+      take(change)
+      change = topicsQueue.poll()
+    }
+  }
+
   private def failPendingSubscriptions(cause: Throwable): Unit = {
-    while (!topicsQueue.isEmpty) {
-      val pending = topicsQueue.poll()
-      if (pending != null) {
-        pending._2.completeExceptionally(cause)
-      }
+    drainChanges {
+      case Subscribe(_, readiness) => readiness.completeExceptionally(cause)
+      case Unsubscribe(_)          =>
     }
     awaitingAssignment.values().forEach(_.forEach(_.completeExceptionally(cause)))
     awaitingAssignment.clear()
@@ -147,23 +193,39 @@ final class DynamicKafkaConsumer[K, V] private (
     * unpositioned partitions and would silently reopen the same window. Scoping this to `awaitingAssignment` made the fix hold
     * only until the second acquisition of a run, and leaned entirely on `enable.auto.commit` defaulting to true to restore the
     * position from the pre-revoke commit.
+    *
+    * Once resolved, positions hold until the assignment changes, so an ordinary turn does nothing here. A pass that failed is
+    * repeated on the next turn, whether or not a topic is waiting.
     */
   private def completeAssignedReadiness(): Unit = {
-    val assigned = consumer.assignment()
-    if (!assigned.isEmpty) {
-      val failure = resolvePositions(assigned)
-      if (!awaitingAssignment.isEmpty) {
-        assigned.asScala.map(_.topic()).toSet.foreach { (topic: String) =>
-          val pending = awaitingAssignment.remove(topic)
-          if (pending != null) {
-            failure match {
-              case None        => pending.forEach(_.complete(null))
-              case Some(cause) => pending.forEach(_.completeExceptionally(cause))
+    dropSettledReadiness()
+    if (!positionsResolved || !awaitingAssignment.isEmpty) {
+      val assigned = consumer.assignment()
+      if (!assigned.isEmpty) {
+        val failure = resolvePositions(assigned)
+        positionsResolved = failure.isEmpty
+        if (!awaitingAssignment.isEmpty) {
+          assigned.asScala.map(_.topic()).toSet.foreach { (topic: String) =>
+            val pending = awaitingAssignment.remove(topic)
+            if (pending != null) {
+              failure match {
+                case None        => pending.forEach(_.complete(null))
+                case Some(cause) => pending.forEach(_.completeExceptionally(cause))
+              }
             }
           }
         }
       }
     }
+  }
+
+  /** Forgets readiness that is already settled — by its owner's timeout, for one — so that a topic that never gets a partition
+    * does not count as awaited for the rest of the run. Only the consumer thread adds here, so a queue found empty stays empty.
+    */
+  private def dropSettledReadiness(): Unit = {
+    awaitingAssignment.values().forEach { pending => pending.removeIf(_.isDone); () }
+    awaitingAssignment.values().removeIf(_.isEmpty)
+    ()
   }
 
   /** Resolves the fetch position for the whole assignment under **one** deadline, returning the failure rather than throwing.
@@ -211,43 +273,34 @@ final class DynamicKafkaConsumer[K, V] private (
     }
   }
 
-  /** Applies pending topic additions and removals in a single consumer.subscribe call so the ConsumerRebalanceListener is never
-    * overwritten between the two operations.
-    */
+  /** Applies the pending subscription changes, in the order they were submitted, with a single `subscribe` call. */
   private def updateSubscription(): Unit = {
-    val toRemove = mutable.Set.empty[String]
-    while (!topicsToRemove.isEmpty) {
-      toRemove.add(topicsToRemove.poll())
-    }
-
-    if (topicsQueue.isEmpty && toRemove.isEmpty) {
+    if (topicsQueue.isEmpty || heldNanos > 0) {
       completeAssignedReadiness()
       return
     }
 
-    val requestedTopics = mutable.Set.empty[String]
-    while (!topicsQueue.isEmpty) {
-      // close() drains this queue too, from its own thread, so poll can come back empty-handed
-      // between the check above and here.
-      val pending = topicsQueue.poll()
-      if (pending != null) {
-        val (topic, readiness) = pending
-        requestedTopics.add(topic)
+    val currentSubscription = consumer.subscription().asScala.toSet
+    val wanted              = mutable.Set.from(currentSubscription)
+    val removed             = mutable.Set.empty[String]
+    drainChanges {
+      case Subscribe(topic, readiness) =>
+        wanted.add(topic)
         awaitingAssignment
           .computeIfAbsent(topic, _ => new ConcurrentLinkedQueue[CompletableFuture[Void]]())
           .add(readiness)
         // A close() racing the two calls above can drain the map in between, leaving this entry
         // attached to a queue nothing holds any more; resolve it here instead of parking forever.
         subscriptionUnavailable.foreach(readiness.completeExceptionally)
-      }
+      case Unsubscribe(topic)          =>
+        wanted.remove(topic)
+        removed.add(topic)
     }
-
-    val currentSubscription = consumer.subscription().asScala.toSet
-    val allTopics           = (currentSubscription -- toRemove) ++ requestedTopics
+    val allTopics           = wanted.toSet
 
     // Anything dropped from the subscription can never be assigned, so readiness still parked for it
     // would otherwise wait out the caller's full timeout on a topic nobody is listening to.
-    toRemove.filterNot(allTopics.contains).foreach { topic =>
+    removed.filterNot(allTopics.contains).foreach { topic =>
       val abandoned = awaitingAssignment.remove(topic)
       if (abandoned != null) {
         abandoned.forEach(
@@ -260,12 +313,6 @@ final class DynamicKafkaConsumer[K, V] private (
 
     // Emptying the subscription is allowed: `subscribe` with an empty collection is defined as
     // `unsubscribe`, and the poll guard in `run` covers what follows.
-    //
-    // This used to return early instead, to keep the consumer from ever holding nothing — but by then
-    // `toRemove` had already been drained out of `topicsToRemove`, so the early return discarded the
-    // whole batch permanently, not just the last topic. The idle sweep emits one removal per emptied
-    // topic in a single pass, so a run with a reply topic per virtual user could leave every one of
-    // them subscribed and fetched for the rest of the run, unreachable by any later removal.
 
     // Kafka ignores a subscribe() whose topic set is unchanged, so only call it on a real change.
     // Readiness does not depend on the resulting rebalance: it is resolved from the assignment below.
@@ -278,11 +325,16 @@ final class DynamicKafkaConsumer[K, V] private (
 
           override def onPartitionsAssigned(partitions: util.Collection[TopicPartition]): Unit = {
             logger.debug(s"assigned partitions $partitions")
+            positionsResolved = false
             completeAssignedReadiness()
+            holdChanges(DynamicKafkaConsumer.pollTimeout.toMillis)
           }
         },
       )
       subscribedToAnything = allTopics.nonEmpty
+      // With nothing subscribed there is no assignment to wait for, and the next topic is taken at once.
+      holdChanges(if (subscribedToAnything) DynamicKafkaConsumer.assignmentWaitMillis else 0L)
+      positionsResolved = false
     }
 
     completeAssignedReadiness()
@@ -294,13 +346,31 @@ final class DynamicKafkaConsumer[K, V] private (
     */
   private def awaitWork(): Unit =
     idleSignal.synchronized {
-      if (running.get && topicsQueue.isEmpty && topicsToRemove.isEmpty) {
+      if (running.get && topicsQueue.isEmpty) {
         idleSignal.wait(DynamicKafkaConsumer.idleBackoffMillis)
       }
     }
 
   private def signalWork(): Unit =
     idleSignal.synchronized(idleSignal.notifyAll())
+
+  /** Hands the batch over record by record. A record that cannot be handled ends the consumer: the failure is latched before it
+    * is reported, so a subscription requested meanwhile is refused with its cause, and nothing after that record is handed
+    * over. Closing is different: the batch in progress is still handed over in full.
+    */
+  private def handleRecords(records: ConsumerRecords[K, V]): Unit = {
+    val remaining = records.iterator()
+    while (remaining.hasNext && consumerFailure.get() == null) {
+      val record = remaining.next()
+      try this.onRecord(record)
+      catch {
+        case e: Exception =>
+          markConsumerFailed(e)
+          running.set(false)
+          this.onFailure(e)
+      }
+    }
+  }
 
   override def run(): Unit = {
     try {
@@ -317,21 +387,13 @@ final class DynamicKafkaConsumer[K, V] private (
         // thread that timestamps every reply.
         //
         // The wait is signalled by requestTopicSubscription and by close, so a topic requested here is
-        // picked up at once and shutdown is not delayed. A bare sleep was neither: it cost up to a full
-        // backoff on both, because wakeup() interrupts a poll but not a sleep.
+        // picked up at once and shutdown is not delayed.
         if (!subscribedToAnything) {
           awaitWork()
         } else {
-          val records = this.consumer.poll(Duration.ofMillis(1000))
-          records.forEach(record =>
-            try this.onRecord(record)
-            catch {
-              case e: Exception =>
-                this.onFailure(e)
-            },
-          )
+          handleRecords(this.consumer.poll(nextPollTimeout))
         }
-        updateSubscription()
+        if (running.get) updateSubscription()
       }
     } catch {
       case e: WakeupException      =>

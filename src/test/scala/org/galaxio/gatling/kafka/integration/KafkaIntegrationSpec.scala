@@ -39,7 +39,7 @@ class KafkaIntegrationSpec extends munit.FunSuite with TestContainerForAll {
     ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG -> classOf[ByteArraySerializer].getName,
   )
 
-  /** The consumer loop's poll timeout, mirrored here so the wait below is expressed in poll cycles. */
+  /** At least one turn of the consumer loop, so the wait below is expressed in poll cycles. */
   private val PollIntervalMillis  = 1000L
   private val PollCyclesToObserve = 4L
 
@@ -364,7 +364,7 @@ class KafkaIntegrationSpec extends munit.FunSuite with TestContainerForAll {
     // Two topics, so the "never unsubscribe down to nothing" guard is not what keeps this alive —
     // this has to pass on the coalescing path itself.
     //
-    // The two queue writes below coalesce as long as no poll cycle (1s) separates them; back-to-back
+    // The two queue writes below coalesce as long as no poll cycle separates them; back-to-back
     // calls make that near-certain. A rare interleaving that splits them across cycles under-tests
     // the coalescing path but cannot fail the test, since both assertions are about liveness.
     withContainers { kafka =>
@@ -559,7 +559,7 @@ class KafkaIntegrationSpec extends munit.FunSuite with TestContainerForAll {
         //
         // `topic` is never created, so the consumer can subscribe to it but no partition for it can ever
         // be assigned or positioned — which is the state this test is about. The wait spans several poll
-        // cycles (the loop polls on a 1 s timeout) because the point is that readiness stays pending
+        // cycles because the point is that readiness stays pending
         // *while the consumer is actively working*, not merely that it is unresolved before the consumer
         // thread has been scheduled. At the previous 1 ms this passed against a consumer that completed
         // readiness on subscribe instead of on assignment — the defect class #193 fixed.
