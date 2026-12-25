@@ -28,6 +28,6 @@ permissions:
 
 jobs:
   lint:
-    uses: galax-io/.github/.github/workflows/reusable-workflow-lint.yml@df886e43c77cded7b135f953d745097810c326b6 # v0.5.0
+    uses: galax-io/.github/.github/workflows/reusable-workflow-lint.yml@077f46e1b3a85100b6748e0d5d191324513923e8 # v0.6.0
     with:
       runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
