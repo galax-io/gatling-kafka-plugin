@@ -1,0 +1,12 @@
+image: maven:3.9-eclipse-temurin-17
+# The image has a JDK and git but no sbt: the launcher comes from its release, checked by sum.
+install: |
+  set -e
+  mkdir -p "$HOME/.local/bin"
+  curl -fsSL -o "$TMPDIR/sbt.tgz" https://github.com/sbt/sbt/releases/download/v2.1.4/sbt-2.1.4.tgz
+  echo "1b767fcb1627d05eb1ede04f2287b182ba053d17f1b4f768e14c8cc0e2d85405  $TMPDIR/sbt.tgz" | sha256sum -c -
+  tar -xzf "$TMPDIR/sbt.tgz" -C "$HOME/.local"
+  ln -sf "$HOME/.local/sbt/bin/sbt" "$HOME/.local/bin/sbt"
+  "$HOME/.local/bin/sbt" -batch update Test/compile
+verification:
+  test: sbt -batch 'set Test / testOptions += Tests.Filter(n => !n.contains(".integration."))' 'testOnly *'
