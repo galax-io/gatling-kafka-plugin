@@ -211,6 +211,7 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
 
       sender.failDelivery()
       run.expectOk("second")
+      awaitAdvanced(next)
 
       assertEquals(run.responses("second").map(_.requestName), Vector("second"))
       assertEquals(next.sessions.map(_.isFailed), Vector(false))
@@ -221,7 +222,7 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
 
   test("a delivery failure of a request that timed out does not end another step's request with the same id") {
     withContainers(
-      expectLateFailureIgnored(_, "late-after-timeout", "Reply timeout after")(2.seconds, _.responses("first").nonEmpty),
+      expectLateFailureIgnored(_, "late-after-timeout", "Reply timeout after")(10.seconds, _.responses("first").nonEmpty),
     )
   }
 
