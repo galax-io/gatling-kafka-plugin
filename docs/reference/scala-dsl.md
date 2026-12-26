@@ -140,6 +140,7 @@ Builds a keyless produce-only request.
   - `value` — payload expression. When `V` is `String`, Gatling EL interpolation is applied to the resolved string.
 - **Returns**: `KafkaRequestBuilder[Nothing, V]`
 - **Defaults**: `key = None`, `headers = None`, `keySerde = None`.
+- **Errors**: If the value serializer throws (or cannot be instantiated), the request fails before send with `<ExceptionType>: <message>` (with `(caused by ...)` when wrapped).
 
 ### `OnlyPublishStep.send` (key, value, optional headers)
 
@@ -147,10 +148,11 @@ Builds a keyed produce-only request.
 
 - **Signature**: `def send[K: Serde: ClassTag, V: Serde: ClassTag](key: Expression[K], value: Expression[V], headers: Expression[Headers] = List.empty[Header]): KafkaRequestBuilder[K, V]`
 - **Parameters**:
-  - `key` — key expression (pass `null` for an absent key; Gatling EL interpolation applies when `K` is `String`).
+  - `key` — key expression (a `null` result skips key serialization and publishes without a key; Gatling EL interpolation applies when `K` is `String`).
   - `value` — value expression (Gatling EL interpolation applies when `V` is `String`).
   - `headers` — Kafka headers expression; defaults to an empty header list.
 - **Returns**: `KafkaRequestBuilder[K, V]`
+- **Errors**: If a key or value serializer throws (or cannot be instantiated), the request fails before send with `<ExceptionType>: <message>` (with `(caused by ...)` when wrapped).
 
 ### `KafkaRequestBuilderBase.requestReply`
 
@@ -184,13 +186,14 @@ Builds a request-reply action builder.
 
 - **Signature**: `def send[K: Serde: ClassTag, V: Serde: ClassTag](key: Expression[K], payload: Expression[V], headers: Expression[Headers] = List.empty[Header].expressionSuccess): KafkaRequestReplyActionBuilder[K, V]`
 - **Parameters**:
-  - `key` — key expression (Gatling EL interpolation applies when `K` is `String`).
+  - `key` — key expression (a `null` result skips key serialization and publishes without a key; Gatling EL interpolation applies when `K` is `String`).
   - `payload` — value expression (Gatling EL interpolation applies when `V` is `String`).
   - `headers` — Kafka headers expression; defaults to empty `Headers`.
 - **Returns**: `KafkaRequestReplyActionBuilder[K, V]`
 - **Errors**:
   - Scenario materialization throws `IllegalArgumentException` if the protocol's consumer settings lack `bootstrap.servers`.
-  - At runtime, if the configured `KafkaMatcher` returns `null`, the request is rejected before sending under `<requestName> [rejected: no correlation id]`.
+  - If a key or value serializer throws (or cannot be instantiated), the request fails before send with `<ExceptionType>: <message>` (with `(caused by ...)` when wrapped).
+  - At runtime, if the configured `KafkaMatcher` returns `null` or throws, the request is rejected before sending under `<requestName> [rejected: no correlation id]`.
 
 ### `KafkaRequestReplyActionBuilder.check`
 

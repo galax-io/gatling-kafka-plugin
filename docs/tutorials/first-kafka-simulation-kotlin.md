@@ -36,6 +36,7 @@ We open [ProducerSimulation.kt](../../examples/kotlin/src/gatling/kotlin/org/gal
 package org.galaxio.examples.kotlinapi
 
 import io.gatling.javaapi.core.CoreDsl.atOnceUsers
+import io.gatling.javaapi.core.CoreDsl.feed
 import io.gatling.javaapi.core.CoreDsl.global
 import io.gatling.javaapi.core.CoreDsl.scenario
 import io.gatling.javaapi.core.Session

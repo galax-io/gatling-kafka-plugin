@@ -51,8 +51,8 @@ If your simulation uses Schema Registry-backed Avro (`Predef.avroSerde`, `Predef
 resolvers += "Confluent" at "https://packages.confluent.io/maven/"
 
 libraryDependencies ++= Seq(
-  "io.confluent" % "kafka-avro-serializer"    % "7.9.10" % Test,
-  "io.confluent" % "kafka-streams-avro-serde" % "7.9.10" % Test,
+  "io.confluent" % "kafka-avro-serializer"    % "7.9.11" % Test,
+  "io.confluent" % "kafka-streams-avro-serde" % "7.9.11" % Test,
 ).map(_.exclude("org.apache.kafka", "kafka-clients"))
 ```
 
@@ -65,10 +65,10 @@ repositories {
 }
 
 dependencies {
-    gatling("io.confluent:kafka-avro-serializer:7.9.10") {
+    gatling("io.confluent:kafka-avro-serializer:7.9.11") {
         exclude(group = "org.apache.kafka", module = "kafka-clients")
     }
-    gatling("io.confluent:kafka-streams-avro-serde:7.9.10") {
+    gatling("io.confluent:kafka-streams-avro-serde:7.9.11") {
         exclude(group = "org.apache.kafka", module = "kafka-clients")
     }
 }
@@ -88,7 +88,7 @@ dependencies {
   <dependency>
     <groupId>io.confluent</groupId>
     <artifactId>kafka-avro-serializer</artifactId>
-    <version>7.9.10</version>
+    <version>7.9.11</version>
     <scope>test</scope>
     <exclusions>
       <exclusion>
@@ -100,7 +100,7 @@ dependencies {
   <dependency>
     <groupId>io.confluent</groupId>
     <artifactId>kafka-streams-avro-serde</artifactId>
-    <version>7.9.10</version>
+    <version>7.9.11</version>
     <scope>test</scope>
     <exclusions>
       <exclusion>
