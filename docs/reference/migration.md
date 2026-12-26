@@ -71,7 +71,7 @@ Dashboards or scripts that match the old text need the new one. Which replies fa
 
 ### A Late Delivery Failure No Longer Ends Another Step's Request
 
-When several request-reply steps shared a reply topic and a matcher and reused a key, a delivery failure that arrived after its own request had ended could end the request of another step. That request was reported as `<name> [rejected: not delivered]` and its reply was lost. It now waits for its own reply. No change is needed in simulations.
+When several request-reply steps shared a reply topic and a matcher and reused a correlation id, for example a record key, a delivery failure that arrived after its own request had ended could end the request of another step. That request was reported as `<name> [rejected: not delivered]` and its reply was lost. It now waits for its own reply. No change is needed in simulations.
 
 ---
 

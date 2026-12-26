@@ -9,7 +9,6 @@ import org.apache.kafka.clients.admin.{NewTopic, OffsetSpec}
 import org.apache.kafka.clients.producer.{ProducerConfig, RecordMetadata}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.config.TopicConfig
-import org.apache.kafka.common.errors.TimeoutException
 import org.apache.kafka.common.serialization.Serdes
 import org.galaxio.gatling.kafka.{CapturingAction, CheckYielding, KafkaCheck}
 import org.galaxio.gatling.kafka.actions.KafkaRequestAction
@@ -179,37 +178,38 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
     }
   }
 
-  /** Takes a record and says nothing about it until `failDelivery` is called. */
-  private final class UndecidedSender extends KafkaSender {
-    private val onFailure = new AtomicReference[Option[Throwable => Unit]](None)
+  /** Sends through `delegate` and holds back the failure it reports until `release` is called. */
+  private final class LateFailures(delegate: KafkaSender) extends KafkaSender {
+    private val held = new AtomicReference[Option[() => Unit]](None)
 
     override def send(message: KafkaProtocolMessage)(onSuccess: RecordMetadata => Unit, onFailure: Throwable => Unit): Unit =
-      this.onFailure.set(Some(onFailure))
+      delegate.send(message)(onSuccess, error => held.set(Some(() => onFailure(error))))
 
-    override def close(): Unit = ()
+    override def close(): Unit = delegate.close()
 
-    def hasRecord: Boolean = onFailure.get().isDefined
+    def holdsFailure: Boolean = held.get().isDefined
 
-    def failDelivery(): Unit = onFailure.get().foreach(_(new TimeoutException("Expiring 1 record(s)")))
+    def release(): Unit = held.get().foreach(_())
   }
 
-  /** Two steps share a reply channel and a correlation id. The delivery of the first one's record fails after `ended` was
-    * reported for it and while the second one is in flight; the second one must still get its own reply.
+  /** Two steps share a reply channel and a correlation id. The first one's record is not delivered, and that is reported after
+    * its request has ended as `ended` and while the second one's is in flight; the second one must still get its own reply.
     */
   private def expectLateFailureIgnored(kafka: ConfluentKafkaContainer, name: String, ended: String)(
       replyTimeout: FiniteDuration,
-      sendSecondWhen: Run => Boolean,
+      endsBeforeSecond: Boolean,
   ): Unit =
-    withRun(kafka, name) { run =>
+    withUndeliverable(kafka, name) { (run, missing, impatientSender) =>
       val matcher = KafkaMessageMatcher(_ => "shared-id".getBytes)
-      val sender  = new UndecidedSender
+      val sender  = new LateFailures(impatientSender)
       val next    = new CapturingAction
-      run.send(matcher, "first", replyTimeout = replyTimeout, sender = sender)
-      awaitUntil("the first step hands its record over", 30.seconds)(sender.hasRecord && sendSecondWhen(run))
+      run.send(matcher, "first", replyTimeout = replyTimeout, requestTopic = missing, sender = sender)
+      awaitUntil("the producer gives up on the first record", 30.seconds)(sender.holdsFailure)
+      if (endsBeforeSecond) awaitUntil("the first request ends", 30.seconds)(run.responses("first").nonEmpty)
       run.send(matcher, "second", next = next)
-      awaitUntil("only the second step is in flight")(run.responses("first").nonEmpty && run.references(matcher) == 1)
+      awaitUntil("only the second request is in flight")(run.responses("first").nonEmpty && run.references(matcher) == 1)
 
-      sender.failDelivery()
+      sender.release()
       run.expectOk("second")
       awaitAdvanced(next)
 
@@ -222,12 +222,12 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
 
   test("a delivery failure of a request that timed out does not end another step's request with the same id") {
     withContainers(
-      expectLateFailureIgnored(_, "late-after-timeout", "Reply timeout after")(10.seconds, _.responses("first").nonEmpty),
+      expectLateFailureIgnored(_, "late-after-timeout", "Reply timeout after")(10.seconds, endsBeforeSecond = true),
     )
   }
 
   test("a delivery failure of a displaced request does not end the request of the step that displaced it") {
-    withContainers(expectLateFailureIgnored(_, "late-after-reuse", "Match id reused")(60.seconds, _ => true))
+    withContainers(expectLateFailureIgnored(_, "late-after-reuse", "Match id reused")(60.seconds, endsBeforeSecond = false))
   }
 
   test("a request-reply handed to a closed producer ends once and gives its hold back once") {
