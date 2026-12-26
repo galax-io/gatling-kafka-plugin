@@ -16,6 +16,7 @@ lazy val root = (project in file("."))
     libraryDependencies ++= gatling,
     libraryDependencies ++= gatlingTest,
     libraryDependencies ++= kafka,
+    libraryDependencies ++= patchedTransitives,
     libraryDependencies ++= Seq(avro4s, avroCore, avroSerdes, avroSerializers),
     libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.20" % Test,
     libraryDependencies ++= testcontainers,
@@ -75,9 +76,13 @@ lazy val root = (project in file("."))
 // bounded it to one entry, went with the Kafka Streams surface it was written for in 2.0.0. A
 // dependency held by nothing but a deprecation is now simply unjustified.
 val inheritedDependencyJustification: Map[String, String] = Map(
-  "org.scala-lang:scala-library"   -> "used-by: every Scala source",
-  "org.apache.kafka:kafka-clients" -> "used-by: client/KafkaSender, client/DynamicKafkaConsumer, protocol settings",
-  "org.apache.avro:avro"           -> "used-by: checks/AvroBodyCheckBuilder, avro4s serde derivation",
+  "org.scala-lang:scala-library"                -> "used-by: every Scala source",
+  "org.apache.kafka:kafka-clients"              -> "used-by: client/KafkaSender, client/DynamicKafkaConsumer, protocol settings",
+  "org.apache.avro:avro"                        -> "used-by: checks/AvroBodyCheckBuilder, avro4s serde derivation",
+  "com.fasterxml.jackson.core:jackson-core"     -> "used-by: avro JSON encoding; fixed version of what avro brings in",
+  "com.fasterxml.jackson.core:jackson-databind" -> "used-by: checks/KafkaMessagePreparer; fixed version of what avro brings in",
+  "at.yawk.lz4:lz4-java"                        -> "used-by: kafka-clients lz4 compression; fixed version of what it brings in",
+  "org.xerial.snappy:snappy-java"               -> "used-by: kafka-clients snappy compression; fixed version of what it brings in",
 )
 
 /** Why this coordinate cannot be fetched from Maven Central, or None if it can. */

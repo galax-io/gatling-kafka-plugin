@@ -14,6 +14,9 @@ object Dependencies {
     val avro           = "1.12.2"
     val kafkaAvroSerde = "7.9.11"
     val testcontainers = "0.44.1"
+    val jackson        = "2.22.3"
+    val lz4            = "1.11.4"
+    val snappy         = "1.1.10.9"
   }
 
   lazy val gatling: Seq[ModuleID] = Seq(
@@ -30,6 +33,19 @@ object Dependencies {
   lazy val kafka: Seq[ModuleID] = Seq(
     ("org.apache.kafka" % "kafka-clients" % Versions.kafka)
       .exclude("org.slf4j", "slf4j-api"),
+  )
+
+  /** Libraries that kafka-clients and avro bring in at versions with known vulnerabilities, declared here at the fixed ones.
+    *
+    * They are dependencies rather than `dependencyOverrides` because an override is not written to the published POM, so it
+    * would fix this build and leave consumers on the vulnerable versions. Drop an entry once the library that brings it in asks
+    * for a fixed version itself.
+    */
+  lazy val patchedTransitives: Seq[ModuleID] = Seq(
+    "com.fasterxml.jackson.core" % "jackson-core"     % Versions.jackson,
+    "com.fasterxml.jackson.core" % "jackson-databind" % Versions.jackson,
+    "at.yawk.lz4"                % "lz4-java"         % Versions.lz4    % Runtime,
+    "org.xerial.snappy"          % "snappy-java"      % Versions.snappy % Runtime,
   )
 
   // The Confluent Avro artifacts drag in kafka-schema-registry-client, which depends on the
