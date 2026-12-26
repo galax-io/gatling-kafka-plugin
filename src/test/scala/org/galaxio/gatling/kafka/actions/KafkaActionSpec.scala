@@ -8,14 +8,16 @@ import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.session.{Expression, Session}
 import io.gatling.core.stats.{LoggedCrash, RecordingStatsEngine}
 import io.netty.channel.DefaultEventLoop
+import org.apache.avro.SchemaBuilder
+import org.apache.avro.generic.{GenericData, GenericRecord}
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.errors.SerializationException
-import org.apache.kafka.common.serialization.{Serde, Serdes, Serializer}
+import org.apache.kafka.common.serialization.{Deserializer, Serde, Serdes, Serializer}
 import org.galaxio.gatling.kafka.CapturingAction
 import org.galaxio.gatling.kafka.client.KafkaSender
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaKeyMatcher
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol}
-import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
+import org.galaxio.gatling.kafka.request.{ConfluentSerdes, KafkaProtocolMessage, SchemaRegistryStub}
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
@@ -51,6 +53,13 @@ class KafkaActionSpec extends munit.FunSuite {
 
   private def failing[T](underlying: Serde[T]): Serde[T] =
     serdeOf(underlying)(_ => throw new SerializationException("outer", new RuntimeException("root")))
+
+  /** A serde that cannot even create its serializer, as one with an unusable registry address. */
+  private def withoutSerializer[T]: Serde[T] = new Serde[T] {
+    override def serializer(): Serializer[T]     =
+      throw new SerializationException("outer", new RuntimeException("root"))
+    override def deserializer(): Deserializer[T] = throw new UnsupportedOperationException
+  }
 
   private final class Rig(actorSystem: ActorSystem) {
     val statsEngine = new RecordingStatsEngine
@@ -259,6 +268,32 @@ class KafkaActionSpec extends munit.FunSuite {
       val serde                              = serdeOf(Serdes.Integer())(_.toString.getBytes)
       assertEquals(built(rig.action(body, Serdes.ByteArray(), Some(key -> serde))), Built)
       assertEquals(rig.sent, Vector((None, Some("body"))))
+    }
+  }
+
+  test("a serde that cannot create its serializer is refused like a serializer that throws") {
+    withRig { rig =>
+      val key: Expression[java.lang.Integer] = _ => Integer.valueOf(7).success
+      assertEquals(built(rig.action[String, Array[Byte]](body, withoutSerializer)), refused(OuterAndCause))
+      assertEquals(
+        built(rig.action(body, Serdes.ByteArray(), Some(key -> withoutSerializer[java.lang.Integer]))),
+        refused(OuterAndCause),
+      )
+      assertEquals(rig.sent, Vector.empty)
+    }
+  }
+
+  test("one registry serde looks a key up under the key subject and a value under the value subject") {
+    val schema = SchemaBuilder.record("Order").fields().requiredString("id").endRecord()
+    val order  = new GenericData.Record(schema)
+    order.put("id", "one")
+    SchemaRegistryStub.using(Seq(schema)) { registry =>
+      withRig { rig =>
+        val serde                                 = ConfluentSerdes.schemaRegistrySerde[GenericRecord](registry.url)
+        val expression: Expression[GenericRecord] = _ => order.success
+        assertEquals(built(rig.action(expression, serde, Some(expression -> serde))), Built)
+        assertEquals(registry.requests, Vector("POST /subjects/topic-key", "POST /subjects/topic-value"))
+      }
     }
   }
 

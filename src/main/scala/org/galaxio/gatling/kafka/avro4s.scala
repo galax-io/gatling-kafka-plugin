@@ -2,9 +2,11 @@ package org.galaxio.gatling.kafka
 
 import com.sksamuel.avro4s.{AvroInputStream, AvroOutputStream, Decoder, Encoder, SchemaFor}
 import org.apache.avro.Schema
+import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.serialization.{Deserializer, Serde, Serializer, Serdes}
 
 import java.io.ByteArrayOutputStream
+import scala.util.{Failure, Success, Using}
 
 object avro4s {
   private final class Avro4sGenericSerializer[T: Encoder] extends Serializer[T] {
@@ -13,26 +15,25 @@ object avro4s {
         null
       else {
         val baos = new ByteArrayOutputStream()
-
-        val avroOutputStream = AvroOutputStream.binary[T]
-        val output           = avroOutputStream.to(baos).build()
-        output.write(data)
-        output.close()
+        Using.resource(AvroOutputStream.binary[T].to(baos).build())(_.write(data))
         baos.toByteArray
       }
   }
 
+  /** An empty payload is not refused up front: it is how a record with no fields is written. */
   private final class Avro4sGenericDeserializer[T: Decoder](schema: Schema) extends Deserializer[T] {
     override def deserialize(topic: String, data: Array[Byte]): T =
       if (data == null)
         null.asInstanceOf[T]
-      else {
-        val avroInputStream = AvroInputStream.binary[T]
-        val input           = avroInputStream.from(data).build(schema)
-        val result          = input.iterator.next()
-        input.close()
-        result
-      }
+      else
+        Using(AvroInputStream.binary[T].from(data).build(schema))(_.iterator.next()) match {
+          case Success(record) => record
+          case Failure(error)  =>
+            throw new SerializationException(
+              s"Could not read ${schema.getFullName} from topic $topic: the payload is ${data.length} bytes",
+              error,
+            )
+        }
   }
 
   implicit def serdeAvro4s[T: SchemaFor: Encoder: Decoder]: Serde[T] = {

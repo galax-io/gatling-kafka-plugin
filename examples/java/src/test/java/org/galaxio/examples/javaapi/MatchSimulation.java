@@ -18,6 +18,12 @@ import org.galaxio.gatling.kafka.javaapi.KafkaDsl;
 import org.galaxio.gatling.kafka.javaapi.protocol.KafkaProtocolBuilder;
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage;
 
+/**
+ * Correlates replies by a function of the message, passed as a method reference and as a lambda.
+ *
+ * <p>The scenarios run one after the other with one user each: {@code matchByOwnVal} returns the
+ * same bytes for every message, so with more requests in flight any reply would match any of them.
+ */
 public class MatchSimulation extends Simulation {
 
     private final KafkaProtocolBuilder kafkaProtocolMatchByValue =
@@ -28,15 +34,13 @@ public class MatchSimulation extends Simulation {
                                     ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9093"))
                     .consumeSettings(Map.of("bootstrap.servers", "localhost:9093"))
                     .timeout(Duration.ofSeconds(10))
-                    // for match by message value
                     .matchByValue();
 
+    /**
+     * Extracts the correlation id. Called for every message sent and for every message received.
+     */
     private byte[] matchByOwnVal(KafkaProtocolMessage message) {
-        // do something with the message and extract the values you are interested in
-        // method is called:
-        // - for each message which will be sent out
-        // - for each message which has been received
-        return "Custom Message".getBytes(); // just returning something
+        return "Custom Message".getBytes();
     }
 
     private final KafkaProtocolBuilder kafkaProtocolMatchByMessage =
@@ -49,6 +53,16 @@ public class MatchSimulation extends Simulation {
                     .timeout(Duration.ofSeconds(10))
                     .matchByMessage(this::matchByOwnVal);
 
+    private final KafkaProtocolBuilder kafkaProtocolMatchByLambda =
+            KafkaDsl.kafka()
+                    .producerSettings(
+                            Map.of(
+                                    ProducerConfig.ACKS_CONFIG, "1",
+                                    ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9093"))
+                    .consumeSettings(Map.of("bootstrap.servers", "localhost:9093"))
+                    .timeout(Duration.ofSeconds(10))
+                    .matchByMessage(message -> message.key());
+
     private final AtomicInteger c = new AtomicInteger(0);
     private final Iterator<Map<String, Object>> feeder =
             Stream.generate(
@@ -56,28 +70,33 @@ public class MatchSimulation extends Simulation {
                                     () -> Collections.singletonMap("kekey", c.incrementAndGet()))
                     .iterator();
 
-    private final ScenarioBuilder scn =
-            scenario("Basic")
-                    .feed(feeder)
-                    .exec(
-                            KafkaDsl.kafka("ReqRep")
-                                    .requestReply()
-                                    .requestTopic("ex.java.match.t")
-                                    .replyTopic("ex.java.match.t")
-                                    .send(
-                                            "#{kekey}",
-                                            """
+    private ScenarioBuilder requestReply(String name) {
+        return scenario(name)
+                .feed(feeder)
+                .exec(
+                        KafkaDsl.kafka("ReqRep")
+                                .requestReply()
+                                .requestTopic("ex.java.match.t")
+                                .replyTopic("ex.java.match.t")
+                                .send(
+                                        "#{kekey}",
+                                        """
                                     { "m": "dkf" }
                                     """));
+    }
 
     {
-        // Deliberately one user in flight: matchByOwnVal returns the same bytes for every message,
-        // so any reply matches any request. The assertion is written to that bound, not above it.
-        setUp(scn.injectOpen(atOnceUsers(1)))
-                .protocols(kafkaProtocolMatchByMessage)
+        setUp(
+                        requestReply("Method reference")
+                                .injectOpen(atOnceUsers(1))
+                                .protocols(kafkaProtocolMatchByMessage)
+                                .andThen(
+                                        requestReply("Lambda")
+                                                .injectOpen(atOnceUsers(1))
+                                                .protocols(kafkaProtocolMatchByLambda)))
                 .maxDuration(Duration.ofSeconds(120))
                 .assertions(
-                        global().allRequests().count().is(1L),
+                        global().allRequests().count().is(2L),
                         global().successfulRequests().percent().is(100.0));
     }
 }
