@@ -35,7 +35,7 @@ Treating an absent byte array (`null`) as equivalent to `Array.emptyByteArray` c
 
 By preserving `null` and explicitly rejecting requests whose `KafkaMatcher.requestMatch` returns `null`, the plugin prevents cross-user misattribution. On the receive side, `KafkaMessageTracker` compares correlation byte arrays by content (using `java.util.Arrays.hashCode` and `java.util.Arrays.equals`) so `null` and `Array.emptyByteArray` never collide, while avoiding Base64 allocation on every message.
 
-Additionally, each in-flight registration carries a monotonic per-action registration token alongside its correlation id. If a feeder reuses a fixed key across iterations and a late delivery failure arrives after an earlier request finished and another request took the same key, the token prevents the late failure from cancelling the wrong in-flight request.
+Additionally, each in-flight registration carries a registration token alongside its correlation id. The token is unique within the process, so it also tells apart the requests of different steps that share a reply channel. If a feeder reuses a fixed key and a late delivery failure arrives after an earlier request finished and another request took the same key, the token prevents the late failure from cancelling the wrong in-flight request. A reply carries no token: a late reply to the earlier request still goes to the request that now holds the key, so give each request its own key.
 
 ## Why idle reply channels use a grace period instead of immediate release
 

@@ -6,9 +6,10 @@ import io.gatling.commons.validation._
 import io.gatling.core.session.{GroupedSession, Session}
 import io.netty.channel.DefaultEventLoop
 import org.apache.kafka.clients.admin.{NewTopic, OffsetSpec}
-import org.apache.kafka.clients.producer.ProducerConfig
+import org.apache.kafka.clients.producer.{ProducerConfig, RecordMetadata}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.config.TopicConfig
+import org.apache.kafka.common.errors.TimeoutException
 import org.apache.kafka.common.serialization.Serdes
 import org.galaxio.gatling.kafka.{CapturingAction, CheckYielding, KafkaCheck}
 import org.galaxio.gatling.kafka.actions.KafkaRequestAction
@@ -19,6 +20,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -175,6 +177,56 @@ class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
         assert(!run.isHeld(KafkaKeyMatcher), "an idle channel must be closed")
       }
     }
+  }
+
+  /** Takes a record and says nothing about it until `failDelivery` is called. */
+  private final class UndecidedSender extends KafkaSender {
+    private val onFailure = new AtomicReference[Option[Throwable => Unit]](None)
+
+    override def send(message: KafkaProtocolMessage)(onSuccess: RecordMetadata => Unit, onFailure: Throwable => Unit): Unit =
+      this.onFailure.set(Some(onFailure))
+
+    override def close(): Unit = ()
+
+    def hasRecord: Boolean = onFailure.get().isDefined
+
+    def failDelivery(): Unit = onFailure.get().foreach(_(new TimeoutException("Expiring 1 record(s)")))
+  }
+
+  /** Two steps share a reply channel and a correlation id. The delivery of the first one's record fails after `ended` was
+    * reported for it and while the second one is in flight; the second one must still get its own reply.
+    */
+  private def expectLateFailureIgnored(kafka: ConfluentKafkaContainer, name: String, ended: String)(
+      replyTimeout: FiniteDuration,
+      sendSecondWhen: Run => Boolean,
+  ): Unit =
+    withRun(kafka, name) { run =>
+      val matcher = KafkaMessageMatcher(_ => "shared-id".getBytes)
+      val sender  = new UndecidedSender
+      val next    = new CapturingAction
+      run.send(matcher, "first", replyTimeout = replyTimeout, sender = sender)
+      awaitUntil("the first step hands its record over", 30.seconds)(sender.hasRecord && sendSecondWhen(run))
+      run.send(matcher, "second", next = next)
+      awaitUntil("only the second step is in flight")(run.responses("first").nonEmpty && run.references(matcher) == 1)
+
+      sender.failDelivery()
+      run.expectOk("second")
+
+      assertEquals(run.responses("second").map(_.requestName), Vector("second"))
+      assertEquals(next.sessions.map(_.isFailed), Vector(false))
+      assertEquals(run.responses("first").size, 1)
+      assert(run.responses("first").head.message.exists(_.startsWith(ended)), run.responses("first").toString)
+      run.awaitIdle(matcher)
+    }
+
+  test("a delivery failure of a request that timed out does not end another step's request with the same id") {
+    withContainers(
+      expectLateFailureIgnored(_, "late-after-timeout", "Reply timeout after")(2.seconds, _.responses("first").nonEmpty),
+    )
+  }
+
+  test("a delivery failure of a displaced request does not end the request of the step that displaced it") {
+    withContainers(expectLateFailureIgnored(_, "late-after-reuse", "Match id reused")(60.seconds, _ => true))
   }
 
   test("a request-reply handed to a closed producer ends once and gives its hold back once") {
