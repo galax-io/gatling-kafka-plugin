@@ -73,3 +73,16 @@ mvn -f examples/java/pom.xml verify
 
 docker compose -f docker-compose.kafka.yml down
 ```
+
+With the same stack up, measure coverage, and check that the Scala example still compiles on sbt 1:
+
+```bash
+sbt coverage "Gatling / test" test coverageOff coverageReport
+(cd examples/scala && sbt -Dsbt.version=1.13.0 compile)
+```
+
+Run the shell suites of the scripts and git hooks:
+
+```bash
+rc=0; for t in scripts/*_test.sh .githooks/*_test.sh; do bash "$t" || rc=1; done; [ "$rc" = 0 ]
+```
