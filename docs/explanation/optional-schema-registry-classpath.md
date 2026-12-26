@@ -16,7 +16,7 @@ As a result, the published artifact's `compile` and `runtime` dependency scopes 
 
 ## Why Confluent dependencies require excluding `kafka-clients`
 
-`io.confluent:kafka-avro-serializer` and `io.confluent:kafka-streams-avro-serde` transitively depend on `io.confluent:kafka-schema-registry-client`, which pulls Confluent's `-ccs` rebuild of `kafka-clients` (`7.9.x-ccs`). Under sbt and Gradle's highest-version-wins conflict resolution, `7.9.10-ccs` (or `7.9.x-ccs`) outranks Apache's `3.9.2`, silently replacing the Kafka client library at runtime with a different build than the one the plugin was compiled and tested against.
+`io.confluent:kafka-avro-serializer` and `io.confluent:kafka-streams-avro-serde` transitively depend on `io.confluent:kafka-schema-registry-client`, which pulls Confluent's `-ccs` rebuild of `kafka-clients` (`7.9.x-ccs`). Under sbt and Gradle's highest-version-wins conflict resolution, `7.9.x-ccs` outranks Apache's `3.9.2`, silently replacing the Kafka client library at runtime with a different build than the one the plugin was compiled and tested against.
 
 Adding an explicit exclusion for `org.apache.kafka:kafka-clients` on those Confluent dependencies keeps the plugin's Apache `3.9.2` client in place across sbt, Gradle, and Maven builds.
 

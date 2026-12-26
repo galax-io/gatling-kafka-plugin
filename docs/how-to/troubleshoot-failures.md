@@ -16,7 +16,7 @@ Resolve common failures observed when running `gatling-kafka-plugin` load tests.
 **Symptom**: Reports show `<name> [rejected: no correlation id]`, `<name> [rejected: no reply channel]`, or `<name> [rejected: not delivered]`, and `details("<name>").failedRequests` does not count them.
 
 **Fix**:
-- **`[rejected: no correlation id]`**: Under the default key matcher, provide a non-null key on every request, or switch the protocol to `.matchByValue` / `.matchByMessage(...)`. With `.matchByMessage`, ensure the extractor returns a unique non-null `Array[Byte]` per request.
+- **`[rejected: no correlation id]`**: Under the default key matcher, provide a non-null key on every request, or switch the protocol to `.matchByValue` / `.matchByMessage(...)`. With `.matchByMessage`, ensure the extractor does not throw and returns a unique non-null `Array[Byte]` per request.
 - **`[rejected: no reply channel]`**: Verify the reply topic exists or can be auto-created, consumer ACLs allow subscribing, and `.timeout(...)` is longer than initial consumer-group rebalance and partition assignment.
 - **`[rejected: not delivered]`**: Check broker reachability, topic permissions, and producer `acks`/`delivery.timeout.ms`.
 - If you assert on rejection counts in Gatling assertions, target `details("<name> [rejected: ...]")` or `global.failedRequests`.

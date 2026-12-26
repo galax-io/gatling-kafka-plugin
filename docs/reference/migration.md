@@ -13,7 +13,7 @@ Version-by-version upgrade paths and breaking or behavioral changes across `gatl
 | `1.0.x` – `1.2.x` | `1.3.x` | Build-file only: Schema Registry Avro users must declare `io.confluent` artifacts and resolver with `kafka-clients` exclusion. |
 | `1.3.x` | `2.0.0` | Source-breaking removals of non-working or unreachable APIs (`send(...)` without topic, `kafka-streams-scala` transitive dep, `responseCode`, `RequestBuilder` trait, `LazyGenericAvroSerde`). |
 | `2.0.x` | `2.1.0` | No source break. Failure messages include exception types, and pre-broker rejections report under `<name> [rejected: ...]`. |
-| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. Large JSON replies are read in the charset of `content_encoding`. |
+| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. Large JSON replies are read in the charset of `content_encoding`. `[rejected: not delivered]` stays out of enclosing group time, thrown send/serializer/matcher errors are reported cleanly, reply topics stay subscribed during acquisition, and a record-handling failure ends the reply consumer. |
 
 ---
 
@@ -72,6 +72,24 @@ Dashboards or scripts that match the old text need the new one. Which replies fa
 ### A Late Delivery Failure No Longer Ends Another Step's Request
 
 When several request-reply steps shared a reply topic and a matcher and reused a correlation id, for example a record key, a delivery failure that arrived after its own request had ended could end the request of another step. That request was reported as `<name> [rejected: not delivered]` and its reply was lost. It now waits for its own reply. No change is needed in simulations.
+
+### Undelivered Requests Stay Out of Group Response Time
+
+A request-reply reported as `<name> [rejected: not delivered]` no longer adds its interval to enclosing groups' response time. All three rejection names (`no correlation id`, `no reply channel`, `not delivered`) now skip `session.logGroupRequestTimings` while remaining KOs under their `[rejected: ...]` names.
+
+### Thrown Producer, Serializer, and Matcher Errors and `null` Keys
+
+- An exception thrown synchronously by the producer's `send` produces a single KO (even if the delivery callback also fires) and lets the virtual user continue, with and without throttling.
+- A key or value serializer that throws (or cannot be instantiated) fails the request with its exception type and cause.
+- A key expression that evaluates to `null` skips key serialization and publishes a record without a key (`null`).
+- A `matchByMessage` / `KafkaMatcher.requestMatch` function that throws is rejected under `<name> [rejected: no correlation id]` with its exception type and cause.
+
+### Reply Topic Lifecycle and Record-Handling Failures
+
+- Reply topics are no longer unsubscribed while a request is acquiring them, and queued subscription changes are applied in submission order with a `1000 ms` assignment-wait bound and a `100 ms` poll timeout between changes (reduced from `1000 ms`).
+- If handling a polled record throws an `Exception`, the shared reply consumer stops delivering remaining records in that batch, latches the failure, shuts down, and refuses further subscriptions and requests with that cause.
+- A failed tracker handover releases its acquired reply channel reference.
+- Fetch positions are re-resolved only after the partition assignment changes (or after a failed pass).
 
 ---
 

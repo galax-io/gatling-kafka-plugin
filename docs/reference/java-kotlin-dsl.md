@@ -85,9 +85,9 @@ Defined in `org.galaxio.gatling.kafka.javaapi.protocol`.
 Implements `io.gatling.javaapi.core.ProtocolBuilder`.
 
 - **`matchByValue()`**:
-  - **Returns**: `KafkaProtocolBuilder` configured with `KafkaValueMatcher`.
+  - **Returns**: a new `KafkaProtocolBuilder` configured with `KafkaValueMatcher`, leaving the receiver unchanged.
 - **`matchByMessage(Function1<KafkaProtocolMessage, byte[]> keyExtractor)`**:
-  - **Returns**: `KafkaProtocolBuilder` configured with `KafkaMessageMatcher(keyExtractor)`.
+  - **Returns**: a new `KafkaProtocolBuilder` configured with `KafkaMessageMatcher(keyExtractor)`, leaving the receiver unchanged.
   - **Notes**: In Java, a method reference such as `this::extractId` converts to `scala.Function1`; in Kotlin, pass a lambda `{ msg: KafkaProtocolMessage -> ... }`. The extractor must return `null` when no correlation id is present.
 - **`protocol()`**:
   - **Returns**: `io.gatling.core.protocol.Protocol`
@@ -148,8 +148,8 @@ Produces a `RequestReplyBuilder<K, V>` (implementing `io.gatling.javaapi.core.Ac
 
 ### `RequestReplyBuilder<K, V>`
 
-- **`check(CheckBuilder... checks)`** -> `RequestReplyBuilder<K, V>`
-- **`check(List<CheckBuilder> checks)`** -> `RequestReplyBuilder<K, V>`
+- **`check(CheckBuilder... checks)`** -> a new `RequestReplyBuilder<K, V>`, leaving the receiver unchanged.
+- **`check(List<CheckBuilder> checks)`** -> a new `RequestReplyBuilder<K, V>`, leaving the receiver unchanged.
 
 ---
 

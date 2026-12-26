@@ -28,9 +28,9 @@ Declared dependencies and compatible tool versions for the `2.x` line:
 | `org.apache.avro:avro` | `1.12.2` | Inherited (`compile`) |
 | `io.gatling:gatling-core`, `gatling-core-java` | `3.13.5` | `provided` |
 | `com.sksamuel.avro4s:avro4s-core_2.13` | `4.1.2` | `provided` (optional, Maven Central) |
-| `io.confluent:kafka-avro-serializer` | `7.9.10` | `provided` (optional, `https://packages.confluent.io/maven/`) |
-| `io.confluent:kafka-streams-avro-serde` | `7.9.10` | `provided` (optional, `https://packages.confluent.io/maven/`) |
-| `sbt` | `2.0.12` | Required for `sbt publishM2` when building from source |
+| `io.confluent:kafka-avro-serializer` | `7.9.11` | `provided` (optional, `https://packages.confluent.io/maven/`) |
+| `io.confluent:kafka-streams-avro-serde` | `7.9.11` | `provided` (optional, `https://packages.confluent.io/maven/`) |
+| `sbt` | `2.1.4` | Required for `sbt publishM2` when building from source |
 | `gradle` (`examples/kotlin` wrapper) | `8.12` | Matches `io.gatling.gradle` `3.13.5.4` |
 
 **Published POM dependencies**: Inherited (`compile`/`runtime`) scopes contain only `org.scala-lang:scala-library`, `org.apache.kafka:kafka-clients`, and `org.apache.avro:avro`, with no `io.confluent` or `-ce`/`-ccs` coordinates.
@@ -74,6 +74,7 @@ Shared reply consumers are reused for identical `consumerProperties`.
 |---|---|---|
 | Default protocol timeout | `60.seconds` | `KafkaProtocolBuilder.properties`, `withDefaultTimeout` |
 | Reply consumer poll timeout | `100 ms` | Shared reply consumer poll loop |
+| Reply consumer assignment-wait bound | `1000 ms` | Shared reply consumer hold between queued subscription changes |
 | Reply consumer idle backoff | `1000 ms` | Shared reply consumer when no topics are subscribed |
 | Fetch-position pass budget | `10000 ms` | Readiness check across all assigned partitions |
 | Reply-timeout scan interval | `1000 ms` | Periodic timeout check per active reply channel |
@@ -111,6 +112,10 @@ The `[rejected: ...]` suffix pattern is reserved; simulations should not declare
 | Missing producer `bootstrap.servers` | `Producer settings don't set the required 'bootstrap.servers' parameter` |
 | Produce-only send failure | `Failed to send request to Kafka broker: <ExceptionType>: <message>` |
 | Consumer failure broadcast | `Consumer failure: <ExceptionType>: <message>` (with `(caused by ...)` when wrapped) |
+| Subscription requested after consumer failure | `Kafka consumer failed; dynamic consumer can no longer be used` / `Kafka consumer failed; tracker pool can no longer be used` (with cause) |
+| Subscription requested after consumer close | `Kafka consumer is closed; topic subscription will not complete` |
+| Topic unsubscribed before partition assignment | `Subscription to topic '<topic>' was removed before it was assigned` |
+| `KafkaMatcher.requestMatch` throws | `Cannot correlate a reply: the configured message matcher (<MatcherName>) failed for this request. <ExceptionType>: <message>` |
 | Reply timeout (no uncorrelatable replies seen) | `Reply timeout after <ms> ms` |
 | Reply timeout (uncorrelatable replies observed on topic) | `Reply timeout after <ms> ms. Replies also arrived on this reply topic that <MatcherName> could not read a correlation id from, ...` |
 | In-flight correlation id collision | `Match id reused while a request was still in flight on it (<bytes>); ...` |
@@ -134,5 +139,5 @@ The `[rejected: ...]` suffix pattern is reserved; simulations should not declare
 |---|---|---|---|---|
 | `zookeeper` | `gatling-kafka-zookeeper` | `confluentinc/cp-zookeeper:7.9.5` | `2181` | Zookeeper client port |
 | `kafka` | `gatling-kafka-broker` | `confluentinc/cp-kafka:7.9.5` | `9092` (container), `9093` (`localhost:9093`) | `KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"`, `group.initial.rebalance.delay.ms` left at broker default (3000 ms) |
-| `schema-registry` | `gatling-kafka-schema-registry` | `confluentinc/cp-schema-registry:7.9.5` | `9094` | `http://localhost:9094` |
+| `schema-registry` | `gatling-kafka-schema-registry` | `confluentinc/cp-schema-registry:7.9.5` | `9094` | `http://localhost:9094`; starts after `topic-init` completes, with healthcheck on `/subjects` (supports `up -d --wait`) |
 | `topic-init` | `gatling-kafka-topic-init` | `confluentinc/cp-kafka:7.9.5` | — | Pre-creates test and example topics (`myTopic1`–`8`, `test.t*`, `load.*`, `ex.{scala,java,kotlin}.*`) |
