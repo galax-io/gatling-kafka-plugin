@@ -69,6 +69,10 @@ When a serde cannot read a reply, `avroBody` now reports the exception the serde
 
 Dashboards or scripts that match the old text need the new one. Which replies fail has not changed.
 
+### A Late Delivery Failure No Longer Ends Another Step's Request
+
+When several request-reply steps shared a reply topic and a matcher and reused a correlation id, for example a record key, a delivery failure that arrived after its own request had ended could end the request of another step. That request was reported as `<name> [rejected: not delivered]` and its reply was lost. It now waits for its own reply. No change is needed in simulations.
+
 ---
 
 ## Upgrading to `2.1.0`

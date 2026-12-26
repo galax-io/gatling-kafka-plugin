@@ -18,6 +18,16 @@ import scala.reflect.ClassTag
 import scala.util.{Failure, Success, Try}
 import scala.util.control.NonFatal
 
+private object KafkaRequestReplyAction {
+
+  /** Makes each registration distinguishable from others that share its match id.
+    *
+    * One counter for the whole process: steps with the same reply topic and matcher share a tracker, so counters of their own
+    * would give their registrations the same tokens.
+    */
+  private val registrationToken = new AtomicLong(0L)
+}
+
 class KafkaRequestReplyAction[K: ClassTag, V: ClassTag](
     components: KafkaComponents,
     attributes: KafkaAttributes[K, V],
@@ -29,9 +39,6 @@ class KafkaRequestReplyAction[K: ClassTag, V: ClassTag](
   override def name: String    = genName("kafkaRequestReply")
   val statsEngine: StatsEngine = coreComponents.statsEngine
   val clock: Clock             = coreComponents.clock
-
-  /** Makes each registration distinguishable from others that share its match id. */
-  private val registrationToken = new AtomicLong(0L)
 
   // A precondition, checked once here rather than branched on per request.
   //
@@ -94,7 +101,7 @@ class KafkaRequestReplyAction[K: ClassTag, V: ClassTag](
     }
 
     def registerAndSend(id: Array[Byte])(tracker: ActorRef[KafkaMessageTracker.TrackerMessage]): Unit = {
-      val token = registrationToken.incrementAndGet()
+      val token = KafkaRequestReplyAction.registrationToken.incrementAndGet()
       tracker ! KafkaMessageTracker
         .MessagePublished(
           id,
