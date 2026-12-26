@@ -29,7 +29,7 @@
            mvn verify -Dgatling-kafka-plugin.version=1.2.0 -->
     <gatling-kafka-plugin.version>0.0.0-EXAMPLES-SNAPSHOT</gatling-kafka-plugin.version>
 
-    <kafka.version>3.9.2</kafka.version>
+    <kafka.version>4.2.2</kafka.version>
     <avro.version>1.12.2</avro.version>
     <confluent.version>7.9.11</confluent.version>
 
