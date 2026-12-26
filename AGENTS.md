@@ -10,25 +10,6 @@ Principal Engineer: Scala, Java and Kotlin, Gatling plugin design, Kafka and Avr
 
 Scala 2.13.18 on sbt 2.0.12, Java 17+ (CI: Temurin 17), Gatling 3.13.5 (`Provided`). Apache Kafka clients 3.9.2; optional Avro support, `Provided`: avro4s and the Confluent Avro serdes; a Java API facade (`javaapi`) usable from Kotlin; MUnit, ScalaTest, Testcontainers, scoverage, MiMa.
 
-## Commands
-
-```bash
-# hooks         scripts/install-hooks.sh once per clone (brew install lefthook sbt maven shfmt); the hook runs lefthook.yml, CI checks the same
-# install       sbt update Test/compile scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll mimaReportBinaryIssues coverage update coverageOff
-# test          sbt test
-# release-check sbt clean compile test
-# release-check sbt mimaReportBinaryIssues
-# release-check sbt "Test / runMain org.galaxio.gatling.kafka.examples.ExampleCoverageCheck"
-# release-check sbt coverage "Gatling / test" test coverageOff coverageReport
-# release-check sbt 'set ThisBuild / version := "0.0.0-EXAMPLES-SNAPSHOT"' publishM2
-# release-check (cd examples/scala && sbt "Gatling / test")
-# release-check (cd examples/scala && sbt -Dsbt.version=1.13.0 compile)
-# release-check mvn -B -f examples/java/pom.xml verify
-# release-check (cd examples/kotlin && ./gradlew gatlingRun --all --console=plain)
-```
-
-A change is done when the tests above pass and the jobs of `lefthook.yml`, the formatters and linters, find nothing; run them by hand where the hook does not run. The `# release-check` lines are what the release checks besides: run one when the change touches what it checks.
-
 ## Structure
 
 `src/main/scala/org/galaxio/gatling/kafka/` -> the Scala DSL and runtime: `protocol/` protocol model, builders, Gatling wiring and producer and consumer settings, `actions/` publish-only and request-reply actions and builders, `client/` sender, dynamic consumer, message tracker and tracker pool, `checks/` check materialization, Avro body checks, message preparer and DSL helpers, `request/` message model, serialization implicits and request builder DSL; `src/main/java/org/galaxio/gatling/kafka/javaapi/` -> the Java/Kotlin facade; `src/test/scala/` -> unit specs, integration specs and test simulations; `examples/{scala,java,kotlin}/` -> one consumer project per language, each running its examples against the published artifact; `docker-compose.kafka.yml` -> the local Kafka stack.
@@ -43,18 +24,18 @@ A change is done when the tests above pass and the jobs of `lefthook.yml`, the f
 
 ## Test Model
 
-The test strategy is the constitution's Principles II and IV; this is how each layer runs.
+The test strategy is the constitution's Principles II and IV; this is what each layer covers.
 
-| Layer | What it covers | Run |
-|---|---|---|
-| unit | matchers, serializers, checks, builders and client behaviour without a broker | `sbt test` |
-| integration | real Kafka through Testcontainers, specs in `integration/`; needs Docker | `sbt test` |
-| Gatling simulations | `KafkaGatlingTest`, `KafkaFailureModesGatlingTest`, `KafkaJavaapiMethodsGatlingTest`, `KafkaConcurrencyLoadTest`: test simulations, not examples; need the stack of `docker compose -f docker-compose.kafka.yml up -d` | `sbt "Gatling / test"` |
-| examples | the three projects under `examples/` against the published artifact; need the same stack | publish with `publishM2` under the version `0.0.0-EXAMPLES-SNAPSHOT`, then each project's own task, as in the `# release-check` lines |
-| example coverage | every example has recorded coverage and a topic of its own that the `topic-init` service of `docker-compose.kafka.yml` creates; no broker | `sbt "Test / runMain org.galaxio.gatling.kafka.examples.ExampleCoverageCheck"` |
-| published POM | only Maven Central-resolvable, justified dependencies are inherited (`checkPublishedPom` in `build.sbt`) | `sbt test` |
-| binary compatibility | MiMa against `mimaPreviousArtifacts` in `build.sbt` | `sbt mimaReportBinaryIssues` |
-| shell | hermetic bash suites of the scripts and git hooks | `bash <suite>` for each `scripts/*_test.sh` and `.githooks/*_test.sh` |
+| Layer | What it covers |
+|---|---|
+| unit | matchers, serializers, checks, builders and client behaviour without a broker |
+| integration | real Kafka through Testcontainers, specs in `integration/`; needs Docker |
+| Gatling simulations | `KafkaGatlingTest`, `KafkaFailureModesGatlingTest`, `KafkaJavaapiMethodsGatlingTest`, `KafkaConcurrencyLoadTest`: test simulations, not examples; need the stack of `docker compose -f docker-compose.kafka.yml up -d` |
+| examples | the three projects under `examples/` against the published artifact; need the same stack |
+| example coverage | every example has recorded coverage and a topic of its own that the `topic-init` service of `docker-compose.kafka.yml` creates; no broker |
+| published POM | only Maven Central-resolvable, justified dependencies are inherited (`checkPublishedPom` in `build.sbt`) |
+| binary compatibility | MiMa against `mimaPreviousArtifacts` in `build.sbt` |
+| shell | hermetic bash suites of the scripts and git hooks |
 
 - CI starts its broker with `docker compose -f docker-compose.kafka.yml up -d --wait`, the stack local runs use: a topic is added once, to `topic-init` there.
 - Do not run Java or Kotlin simulations from sbt: `io.gatling.javaapi.core.Simulation` does not extend the Scala `Simulation` that sbt's Gatling fingerprint matches, so naming one selects nothing and exits 0.

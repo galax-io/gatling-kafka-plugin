@@ -4,7 +4,8 @@
 #
 # Hermetic: each case builds a small repository and runs the script in it. What is under test is the
 # form of the rules files: AGENTS.md speaks of its own repository only, whole and short enough for every
-# harness; CLAUDE.md brings it to Claude Code; the constitution has its sections.
+# harness; CLAUDE.md brings it to Claude Code; the constitution has its sections; .ai-sdlc/verification.yaml
+# is there.
 
 set -uo pipefail
 
@@ -26,15 +27,15 @@ bad() {
 
 new_repo() { # name — a repository whose rules files have the form; sets $d
   d="$tmp/$1"
-  mkdir -p "$d/.specify/memory"
+  mkdir -p "$d/.specify/memory" "$d/.ai-sdlc"
   printf '@AGENTS.md\n' >"$d/CLAUDE.md"
   {
-    printf '# demo — Agent Guide\n\nWhat it is.\n\n## Role\n\nr\n\n## Stack\n\ns\n\n## Commands\n\n'
-    printf '```bash\n# test        go test ./...\n```\n\n'
+    printf '# demo — Agent Guide\n\nWhat it is.\n\n## Role\n\nr\n\n## Stack\n\ns\n\n'
     printf '## Structure\n\ns\n\n## Test Model\n\nt\n\n## Boundaries\n\nb\n'
   } >"$d/AGENTS.md"
   printf '# demo Constitution\n\n## Core Principles\n\n### I. One\n\np\n\n## Governance\n\ng\n' \
     >"$d/.specify/memory/constitution.md"
+  printf 'image: golang:1.27-bookworm\n' >"$d/.ai-sdlc/verification.yaml"
 }
 run() {
   out="$(cd "$d" && bash "$script" 2>&1)"
@@ -62,21 +63,19 @@ new_repo no-agents
 rm "$d/AGENTS.md"
 fails "a missing AGENTS.md is found" "MISSING AGENTS.md"
 
-for section in Role Stack Commands Structure "Test Model" Boundaries; do
+for section in Role Stack Structure "Test Model" Boundaries; do
   new_repo "no-${section// /-}"
   sed "s/^## $section\$/## Other/" "$d/AGENTS.md" >"$d/new" && mv "$d/new" "$d/AGENTS.md"
   fails "a missing section '$section' is found" "MISSING AGENTS.md: ## $section"
 done
 
-new_repo no-check
-sed '/^# test/d' "$d/AGENTS.md" >"$d/new" && mv "$d/new" "$d/AGENTS.md"
-fails "no command that checks the repository is found" "MISSING AGENTS.md: a '# test' or '# release-check' line under ## Commands"
-new_repo check-release-check
-sed "s/^# test /# release-check /" "$d/AGENTS.md" >"$d/new" && mv "$d/new" "$d/AGENTS.md"
-passes "a '# release-check' line is enough"
-new_repo lint-line
-sed 's/^# test .*/&\n# lint    go vet .\/.../' "$d/AGENTS.md" | awk '{ gsub(/\\n/, "\n"); print }' >"$d/new" && mv "$d/new" "$d/AGENTS.md"
-fails "a linter among the commands is found" "LINT AGENTS.md: a '# lint' line; linters run in lefthook.yml and in CI"
+file=.ai-sdlc/verification.yaml
+new_repo no-file
+rm "$d/$file"
+fails "a missing file of commands is found" "MISSING $file"
+new_repo commands-section
+printf '\n## Commands\n\nhow to run it\n' >>"$d/AGENTS.md"
+fails "a section of commands in AGENTS.md is found" "LINT AGENTS.md: ## Commands; the commands are in $file"
 
 new_repo size-limit
 printf '%*s' "$((24000 - $(wc -c <"$d/AGENTS.md")))" '' >>"$d/AGENTS.md"
@@ -111,9 +110,9 @@ done
 
 new_repo all
 printf '## Labels (ALWAYS)\n' >"$d/AGENTS.md"
-rm "$d/CLAUDE.md"
+rm "$d/CLAUDE.md" "$d/.ai-sdlc/verification.yaml"
 run
-if [ "$rc" = 1 ] && [ "$(grep -cE '^(MISSING|PROCESS) ' <<<"$out")" = 9 ]; then
+if [ "$rc" = 1 ] && [ "$(grep -cE '^(MISSING|PROCESS) ' <<<"$out")" = 8 ]; then
   ok "every problem is named in one run"
 else
   bad "every problem is named in one run" "$out"
