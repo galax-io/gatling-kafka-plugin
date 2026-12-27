@@ -13,7 +13,7 @@ Version-by-version upgrade paths and breaking or behavioral changes across `gatl
 | `1.0.x` – `1.2.x` | `1.3.x` | Build-file only: Schema Registry Avro users must declare `io.confluent` artifacts and resolver with `kafka-clients` exclusion. |
 | `1.3.x` | `2.0.0` | Source-breaking removals of non-working or unreachable APIs (`send(...)` without topic, `kafka-streams-scala` transitive dep, `responseCode`, `RequestBuilder` trait, `LazyGenericAvroSerde`). |
 | `2.0.x` | `2.1.0` | No source break. Failure messages include exception types, and pre-broker rejections report under `<name> [rejected: ...]`. |
-| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. Large JSON replies are read in the charset of `content_encoding`. `[rejected: not delivered]` stays out of enclosing group time, thrown send/serializer/matcher errors are reported cleanly, reply topics stay subscribed during acquisition, and a record-handling failure ends the reply consumer. The parts of the 2.x API that `3.0.0` will replace are deprecated, so compilers start to warn; `3.0.0` is not released, so there is nothing to migrate to yet. |
+| `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. Large JSON replies are read in the charset of `content_encoding`. `[rejected: not delivered]` stays out of enclosing group time, thrown send/serializer/matcher errors are reported cleanly, reply topics stay subscribed during acquisition, and a record-handling failure ends the reply consumer. A string handed to the DSL is resolved as a Gatling EL expression exactly once: a `#{...}` that a function returns, that `cf(...)` wraps, or that the session holds is sent as it is, so write the expression as a string instead. A Java/Kotlin produce-only `topic("...")` is resolved from the session. The parts of the 2.x API that `3.0.0` will replace are deprecated, so compilers start to warn; `3.0.0` is not released, so there is nothing to migrate to yet. |
 
 ---
 
@@ -90,6 +90,40 @@ A request-reply reported as `<name> [rejected: not delivered]` no longer adds it
 - If handling a polled record throws an `Exception`, the shared reply consumer stops delivering remaining records in that batch, latches the failure, shuts down, and refuses further subscriptions and requests with that cause.
 - A failed tracker handover releases its acquired reply channel reference.
 - Fetch positions are re-resolved only after the partition assignment changes (or after a failed pass).
+
+### Strings Are Resolved Once, Data Is Sent as It Is
+
+A string key or value used to be resolved as a Gatling EL expression again just before it was sent. A session value or a function result that happened to hold `#{` was changed, or failed the request. Now only the string you hand to the DSL is an expression, as in Gatling itself.
+
+With `id = 42` and `raw = "a #{id} b"` in the session:
+
+| Key or value | Before `2.3.0` | `2.3.0` and later |
+|---|---|---|
+| Scala, Java, Kotlin: `"key-#{id}"` | `key-42` | `key-42` |
+| Scala: `"#{raw}"` | `a 42 b` | `a #{id} b` |
+| Scala: `"\\#{id}"` (escaped) | `42` | `#{id}` |
+| A function returning `"key-#{id}"` | `key-42` | `key-#{id}` |
+| Java, Kotlin: `stringExp(cf("key-#{id}"))` | `key-42` | `key-#{id}` |
+| A `null` string value, literal or returned by a function | the request failed to build | sent as `null` |
+
+If a function of yours returns an expression, or you wrap one in `cf(...)`, hand over the string itself. The code still compiles without this change, but sends the text `#{...}`:
+
+| Language | Replace | With |
+|---|---|---|
+| Scala | `(_: Session) => "key-#{id}".success` | `"key-#{id}"` |
+| Java | `stringExp(session -> "key-#{id}")` | `stringExp("key-#{id}")` |
+| Java, Kotlin | `stringExp(cf("key-#{id}"))` | `stringExp("key-#{id}")` |
+| Kotlin | `stringExp { "key-#{id}" }` | `stringExp("key-#{id}")` |
+
+Gatling `3.13.x` drops the text between the start of the string, or the previous expression, and an escaped `\#{`: `"key-\\#{id}"` yields `#{id}`. This is [gatling/gatling#4692](https://github.com/gatling/gatling/issues/4692), fixed in Gatling `3.15.1`. Until then, return such text from a function.
+
+### Java and Kotlin: a Produce-Only Topic Comes from the Session
+
+`kafka("...").topic("orders-#{region}")` used to send the literal name `orders-#{region}`, which Kafka refuses, so every request failed. The topic is now resolved for every virtual user, as `requestTopic(...)` and `replyTopic(...)` already were. A missing attribute fails the request with Gatling's own message.
+
+### Java and Kotlin: a Malformed Expression Fails Before the Run
+
+A malformed key or value such as `"key-#{"` used to fail every request. It now fails while the scenario is built.
 
 ### The API That `3.0.0` Replaces Is Deprecated
 

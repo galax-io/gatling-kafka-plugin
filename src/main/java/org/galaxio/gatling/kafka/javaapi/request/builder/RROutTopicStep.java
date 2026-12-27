@@ -43,17 +43,17 @@ public class RROutTopicStep {
     }
 
     public <V> RequestReplyBuilder<String, V> send(String key, ExpressionBuilder<V> payload) {
-        return send(stringExp(cf(key)), payload);
+        return send(stringExp(key), payload);
     }
 
     public <V> RequestReplyBuilder<String, V> send(
             String key, ExpressionBuilder<V> payload, Headers headers) {
-        return send(stringExp(cf(key)), payload, headers);
+        return send(stringExp(key), payload, headers);
     }
 
     public <V> RequestReplyBuilder<String, V> send(
             String key, ExpressionBuilder<V> payload, JExpression<Headers> headers) {
-        return send(stringExp(cf(key)), payload, headers);
+        return send(stringExp(key), payload, headers);
     }
 
     public RequestReplyBuilder<String, String> send(String key, String payload) {
@@ -61,26 +61,26 @@ public class RROutTopicStep {
     }
 
     public RequestReplyBuilder<String, String> send(String key, String payload, Headers headers) {
-        return send(stringExp(cf(key)), stringExp(cf(payload)), headers);
+        return send(stringExp(key), stringExp(payload), headers);
     }
 
     public RequestReplyBuilder<String, String> send(
             String key, String payload, JExpression<Headers> headers) {
-        return send(stringExp(cf(key)), stringExp(cf(payload)), headers);
+        return send(stringExp(key), stringExp(payload), headers);
     }
 
     public <K> RequestReplyBuilder<K, String> send(ExpressionBuilder<K> key, String payload) {
-        return send(key, stringExp(cf(payload)));
+        return send(key, stringExp(payload));
     }
 
     public <K> RequestReplyBuilder<K, String> send(
             ExpressionBuilder<K> key, String payload, Headers headers) {
-        return send(key, stringExp(cf(payload)), headers);
+        return send(key, stringExp(payload), headers);
     }
 
     public <K> RequestReplyBuilder<K, String> send(
             ExpressionBuilder<K> key, String payload, JExpression<Headers> headers) {
-        return send(key, stringExp(cf(payload)), headers);
+        return send(key, stringExp(payload), headers);
     }
 
     public <V> RequestReplyBuilder<Float, V> send(Float key, ExpressionBuilder<V> payload) {
@@ -328,8 +328,8 @@ public class RROutTopicStep {
                         .requestTopic(this.inputTopic)
                         .replyTopic(this.outputTopic)
                         .send(
-                                toStaticValueExpression(key),
-                                toStaticValueExpression(payload),
+                                OnlyPublishStep.expressionOf(key, keyClass),
+                                OnlyPublishStep.expressionOf(payload, payloadClass),
                                 toStaticValueExpression(new RecordHeaders()),
                                 Serdes.serdeFrom(keyClass),
                                 ClassTag.apply(keyClass),
@@ -345,8 +345,8 @@ public class RROutTopicStep {
                         .requestTopic(this.inputTopic)
                         .replyTopic(this.outputTopic)
                         .send(
-                                toStaticValueExpression(key),
-                                toStaticValueExpression(payload),
+                                OnlyPublishStep.expressionOf(key, keyClass),
+                                OnlyPublishStep.expressionOf(payload, payloadClass),
                                 toStaticValueExpression(headers),
                                 Serdes.serdeFrom(keyClass),
                                 ClassTag.apply(keyClass),
@@ -366,8 +366,8 @@ public class RROutTopicStep {
                         .requestTopic(this.inputTopic)
                         .replyTopic(this.outputTopic)
                         .send(
-                                toStaticValueExpression(key),
-                                toStaticValueExpression(payload),
+                                OnlyPublishStep.expressionOf(key, keyClass),
+                                OnlyPublishStep.expressionOf(payload, payloadClass),
                                 javaFunctionToExpression(headers),
                                 Serdes.serdeFrom(keyClass),
                                 ClassTag.apply(keyClass),
@@ -388,8 +388,8 @@ public class RROutTopicStep {
                         .requestTopic(this.inputTopic)
                         .replyTopic(this.outputTopic)
                         .send(
-                                toStaticValueExpression(key),
-                                toStaticValueExpression(payload),
+                                OnlyPublishStep.expressionOf(key, keyClass),
+                                OnlyPublishStep.expressionOf(payload, payloadClass),
                                 toStaticValueExpression(new RecordHeaders()),
                                 Serdes.serdeFrom(keyClass),
                                 ClassTag.apply(keyClass),
@@ -411,8 +411,8 @@ public class RROutTopicStep {
                         .requestTopic(this.inputTopic)
                         .replyTopic(this.outputTopic)
                         .send(
-                                toStaticValueExpression(key),
-                                toStaticValueExpression(payload),
+                                OnlyPublishStep.expressionOf(key, keyClass),
+                                OnlyPublishStep.expressionOf(payload, payloadClass),
                                 toStaticValueExpression(headers),
                                 Serdes.serdeFrom(keyClass),
                                 ClassTag.apply(keyClass),
@@ -434,8 +434,8 @@ public class RROutTopicStep {
                         .requestTopic(this.inputTopic)
                         .replyTopic(this.outputTopic)
                         .send(
-                                toStaticValueExpression(key),
-                                toStaticValueExpression(payload),
+                                OnlyPublishStep.expressionOf(key, keyClass),
+                                OnlyPublishStep.expressionOf(payload, payloadClass),
                                 javaFunctionToExpression(headers),
                                 Serdes.serdeFrom(keyClass),
                                 ClassTag.apply(keyClass),

@@ -1,6 +1,6 @@
 package org.galaxio.gatling.kafka.javaapi.request.builder;
 
-import static io.gatling.javaapi.core.internal.Expressions.toStaticValueExpression;
+import static io.gatling.javaapi.core.internal.Expressions.toStringExpression;
 
 /**
  * Entry point for a Kafka request in the Java DSL.
@@ -36,10 +36,13 @@ public class KafkaRequestBuilderBase {
         return new ReqRepBase(requestName);
     }
 
-    // Delegates to the wrapped Scala builder rather than rebuilding the step from `requestName`:
-    // one
-    // construction path, and the request name cannot drift between the two representations.
+    /**
+     * Names the topic of a produce-only request, as a Gatling Expression Language string.
+     *
+     * <p>Delegates to the wrapped Scala builder rather than rebuilding the step from the request
+     * name: one construction path, and the name cannot drift between the two representations.
+     */
     public OnlyPublishStep topic(String producerTopic) {
-        return new OnlyPublishStep(wrapped.topic(toStaticValueExpression(producerTopic)));
+        return new OnlyPublishStep(wrapped.topic(toStringExpression(producerTopic)));
     }
 }

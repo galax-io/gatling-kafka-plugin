@@ -36,7 +36,7 @@ Defined in `KafkaDsl` and `org.galaxio.gatling.kafka.javaapi.request.expressions
 
 - **`JExpression<T>`**: `@FunctionalInterface public interface JExpression<T> extends java.util.function.Function<io.gatling.javaapi.core.Session, T>`
 - **`ExpressionBuilder<V>`**: abstract holder pairing `JExpression<V>`, `Class<V>`, and `Serde<V>`.
-- **`cf(T t)`**: `public static <T> JExpression<T> cf(T t)` — wraps a constant value as a `JExpression<T>`.
+- **`cf(T t)`**: `public static <T> JExpression<T> cf(T t)` — wraps a constant value as a `JExpression<T>`. The value is sent as it is: `stringExp(cf("#{id}"))` sends the text `#{id}`, `stringExp("#{id}")` resolves it.
 
 | `KafkaDsl` helper | Overloads | Underlying `Serde` |
 |---|---|---|
@@ -51,6 +51,8 @@ Defined in `KafkaDsl` and `org.galaxio.gatling.kafka.javaapi.request.expressions
 | `bytesExp` | `(Bytes v)`, `(JExpression<Bytes> f)` | `Serdes.Bytes()` |
 | `avro` | `(Object o, SchemaRegistryClient client)`, `(JExpression<Object> s, SchemaRegistryClient client)` | `KafkaAvroSerializer(client)` / `KafkaAvroDeserializer(client)` |
 | `avro` | `(JExpression<Object> s, Serializer<Object> ser, Deserializer<Object> deser)` | `Serdes.serdeFrom(ser, deser)` |
+
+**Strings and expressions**: a `String` handed to `send(...)`, `stringExp(String)`, or `sendWithClass(...)` and the class-based `send(...)` with `String.class` is a Gatling EL expression. It is compiled once, when the request is built, so a malformed one fails before the run starts. What a `JExpression<String>` returns and what the session holds is data and is sent as it is, even if it holds `#{...}`. A `null` key publishes without a key; a `null` value is sent as `null`.
 
 **Errors**: `avro(...)` requires `io.confluent:kafka-avro-serializer` on the runtime classpath; invoking it without the dependency raises `NoClassDefFoundError`.
 
@@ -100,7 +102,7 @@ Defined in `org.galaxio.gatling.kafka.javaapi.request.builder`.
 
 ### `KafkaRequestBuilderBase`
 
-- **`topic(String producerTopic)`**:
+- **`topic(String producerTopic)`** — resolves `producerTopic` as a Gatling EL expression, so the topic can come from the session: `topic("orders-#{region}")`.
   - **Returns**: `OnlyPublishStep`
 - **`requestReply()`**:
   - **Returns**: `ReqRepBase`

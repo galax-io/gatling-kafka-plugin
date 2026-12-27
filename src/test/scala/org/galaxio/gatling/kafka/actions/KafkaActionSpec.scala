@@ -3,8 +3,10 @@ package org.galaxio.gatling.kafka.actions
 import io.gatling.commons.util.DefaultClock
 import io.gatling.commons.validation._
 import io.gatling.core.CoreComponents
+import io.gatling.core.Predef.stringToExpression
 import io.gatling.core.actor.ActorSystem
 import io.gatling.core.config.GatlingConfiguration
+import io.gatling.core.session.el._
 import io.gatling.core.session.{Expression, Session}
 import io.gatling.core.stats.{LoggedCrash, RecordingStatsEngine}
 import io.netty.channel.DefaultEventLoop
@@ -13,7 +15,8 @@ import org.apache.avro.generic.{GenericData, GenericRecord}
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.serialization.{Deserializer, Serde, Serdes, Serializer}
-import org.galaxio.gatling.kafka.CapturingAction
+import org.galaxio.gatling.kafka.{BuiltRecord, CapturingAction}
+import org.galaxio.gatling.kafka.Predef.{kafka, stringSerde}
 import org.galaxio.gatling.kafka.client.KafkaSender
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaKeyMatcher
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol}
@@ -28,8 +31,8 @@ import scala.reflect.ClassTag
 
 /** How a request is built from its expressions and serializers, up to the record handed to the sender.
   *
-  * No Kafka is involved: the subject is what `sendRequest` returns and which key and value bytes it sends. String and
-  * non-string keys and values are separate cases because only the former go through Gatling's expression language.
+  * No Kafka is involved: the subject is what `sendRequest` returns and which key and value bytes it sends. A string of the DSL
+  * is compiled to an expression before it gets here, so what an expression yields is data and is sent as it is.
   */
 @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaActionSpec extends munit.FunSuite {
@@ -177,16 +180,47 @@ class KafkaActionSpec extends munit.FunSuite {
 
   test("a string key and value are resolved as expressions and serialized") {
     withRig { rig =>
-      val key: Expression[String] = _ => "key-#{id}".success
-      val action                  = rig.action[String, String](
-        _ => "body-#{id}".success,
+      val action = rig.action[String, String](
+        "body-#{id}".el[String],
         Serdes.String(),
-        Some(key -> Serdes.String()),
+        Some("key-#{id}".el[String] -> Serdes.String()),
       )
 
       assertEquals(built(action, session.set("id", "42")), Built)
       assertEquals(rig.sent, Vector((Some("key-42"), Some("body-42"))))
     }
+  }
+
+  /** The record of a request whose key and value are both `text`, produce-only and request-reply. */
+  private def records(text: Expression[String]): Vector[Either[Throwable, Validation[BuiltRecord]]] = {
+    val filled = session.set("id", "42").set("raw", "a #{id} b")
+    Vector(
+      kafka("r").topic("topic").send[String, String](text, text).build,
+      kafka("r").requestReply.requestTopic("topic").replyTopic("reply").send[String, String](text, text),
+    ).map(request =>
+      try Right(BuiltRecord.of(request, filled))
+      catch { case error: ElParserException => Left(error) },
+    )
+  }
+
+  private def both(text: Option[String]): Vector[Either[Throwable, Validation[BuiltRecord]]] =
+    Vector.fill(2)(Right(BuiltRecord("topic", text, text).success))
+
+  test("a session value holding an expression is sent as it is") {
+    assertEquals(records("#{raw}"), both(Some("a #{id} b")))
+  }
+
+  test("an escaped expression is sent as text") {
+    assertEquals(records("\\#{id}"), both(Some("#{id}")))
+  }
+
+  test("a string returned by a function is sent as it is, whatever it holds") {
+    for (text <- Seq("k-#{id}", "x #{nope} y", "x #{ y"))
+      assertEquals(records(_ => text.success), both(Some(text)))
+  }
+
+  test("a function returning null sends no key and a null value") {
+    assertEquals(records(_ => (null: String).success), both(None))
   }
 
   test("a non-string key and value go through their own serializers") {
@@ -217,8 +251,7 @@ class KafkaActionSpec extends munit.FunSuite {
 
   test("a string key naming a null attribute fails the build with Gatling's own message") {
     withRig { rig =>
-      val key: Expression[String] = _ => "#{k}".success
-      val action                  = rig.action(body, Serdes.ByteArray(), Some(key -> Serdes.String()))
+      val action = rig.action(body, Serdes.ByteArray(), Some("#{k}".el[String] -> Serdes.String()))
 
       assertEquals(built(action, session.set("k", null)), refused("Attribute k's value is null"))
       assertEquals(rig.sent, Vector.empty)

@@ -105,7 +105,7 @@ class KafkaGatlingTest extends Simulation {
     .matchByValue
 
   /** String serializers plus value matching, for the keyless scenario (issue #167). String rather than bytes so the payload can
-    * come from a feeder through EL, which `KafkaAction.serializeValue` only applies to `String` values.
+    * come from a feeder through EL: only a string handed to `send` is an expression.
     */
   val kafkaProtocolRRKeylessValue: KafkaProtocol = kafka
     .producerSettings(
@@ -212,10 +212,9 @@ class KafkaGatlingTest extends Simulation {
         .send[String, Ingredient]("key4s", Ingredient("Cheese", 0d, 70d)),
     )
 
-  /** Distinct payload per virtual user. A feeder rather than an EL expression on the value: EL is only applied when the value
-    * type is `String` (see `KafkaAction.serializeValue`), so a templated `Array[Byte]` would be sent with its placeholder
-    * unresolved — identical for every user, which would make value correlation collide for a reason that has nothing to do with
-    * what is under test.
+  /** Distinct payload per virtual user. A feeder rather than an EL expression on the value: only a string handed to `send` is
+    * an expression, so a templated `Array[Byte]` would be sent with its placeholder unresolved — identical for every user,
+    * which would make value correlation collide for a reason that has nothing to do with what is under test.
     */
   private val keylessPayloads: Feeder[String] =
     Iterator.from(1).map(i => Map("payload" -> s"keyless-$i"))
