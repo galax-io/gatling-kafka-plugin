@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "semanticCommitType": "chore",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "What Galaxio releases and the build uses; the plugin's own version in the examples is not one of them.",
+      "managerFilePatterns": [
+        "project/plugins.sbt"
+      ],
+      "matchStrings": [
+        "\"(?<depName>sbt-schema-registry-plugin)\"\\s+% \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "packageNameTemplate": "org.galaxio:{{{depName}}}_sbt2_3",
+      "datasourceTemplate": "maven"
+    }
+  ]
+}
