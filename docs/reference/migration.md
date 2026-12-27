@@ -33,7 +33,7 @@ With `id = 42` and `raw = "a #{id} b"` in the session:
 | Scala: `"\\#{id}"` (escaped) | `42` | `#{id}` |
 | A function returning `"key-#{id}"` | `key-42` | `key-#{id}` |
 | Java, Kotlin: `stringExp(cf("key-#{id}"))` | `key-42` | `key-#{id}` |
-| A `null` string value | the request failed to build | sent as `null` |
+| A `null` string value, literal or returned by a function | the request failed to build | sent as `null` |
 
 If a function of yours returns an expression, or you wrap one in `cf(...)`, hand over the string itself. The code still compiles without this change, but sends the text `#{...}`:
 
@@ -48,7 +48,7 @@ Gatling `3.13.x` drops the text between the start of the string, or the previous
 
 ### Java and Kotlin: a Produce-Only Topic Comes from the Session
 
-`kafka("...").topic("orders-#{region}")` used to publish to a topic literally named `orders-#{region}`. It is now resolved for every virtual user, as `requestTopic(...)` and `replyTopic(...)` already were. A missing attribute fails the request with Gatling's own message.
+`kafka("...").topic("orders-#{region}")` used to send the literal name `orders-#{region}`, which Kafka refuses, so every request failed. The topic is now resolved for every virtual user, as `requestTopic(...)` and `replyTopic(...)` already were. A missing attribute fails the request with Gatling's own message.
 
 ### Java and Kotlin: a Malformed Expression Fails Before the Run
 

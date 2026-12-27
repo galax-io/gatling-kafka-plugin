@@ -105,7 +105,7 @@ class KafkaGatlingTest extends Simulation {
     .matchByValue
 
   /** String serializers plus value matching, for the keyless scenario (issue #167). String rather than bytes so the payload can
-    * come from a feeder through EL, which `KafkaAction.serializeValue` only applies to `String` values.
+    * come from a feeder through EL: only a string handed to `send` is an expression.
     */
   val kafkaProtocolRRKeylessValue: KafkaProtocol = kafka
     .producerSettings(
