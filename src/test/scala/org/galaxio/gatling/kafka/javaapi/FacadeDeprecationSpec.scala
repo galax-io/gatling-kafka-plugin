@@ -16,7 +16,10 @@ final class FacadeDeprecationSpec extends munit.FunSuite {
 
   private val temporaryDirectory = FunFixture[Path](
     setup = _ => Files.createTempDirectory("facade-deprecation"),
-    teardown = directory => directory.toFile.listFiles.foreach(_.delete()) -> directory.toFile.delete(),
+    teardown = { directory =>
+      directory.toFile.listFiles.foreach(_.delete())
+      directory.toFile.delete()
+    },
   )
 
   private def sourceOf(typeName: String): String = {
@@ -27,9 +30,10 @@ final class FacadeDeprecationSpec extends munit.FunSuite {
       .fold(fail(s"no source of $typeName"))(Files.readString)
   }
 
-  /** The text of a source file with the line breaks and comment margins of its documentation removed. */
-  private def unwrapped(source: String): String = source.replaceAll("""\s*\n\s*\*?\s*""", " ")
+  /** The text of a source file with the line breaks, margins and ends of its documentation comments removed. */
+  private def unwrapped(source: String): String = source.replace("*/", "").replaceAll("""\s*\n\s*\*?\s*""", " ")
 
+  /** Read from the class loaders sbt sets up, and from the JVM itself for a runner that forks. */
   private def testClasspath: String =
     Iterator
       .iterate(getClass.getClassLoader)(_.getParent)
@@ -37,6 +41,7 @@ final class FacadeDeprecationSpec extends munit.FunSuite {
       .collect { case loader: URLClassLoader => loader.getURLs.toSeq }
       .flatten
       .map(url => new File(url.toURI).getPath)
+      .concat(System.getProperty("java.class.path").split(File.pathSeparator))
       .distinct
       .mkString(File.pathSeparator)
 
@@ -66,7 +71,7 @@ final class FacadeDeprecationSpec extends munit.FunSuite {
   test("every type of the Java facade documents what happens to it in 3.0.0") {
     val undocumented = facade.filterNot { name =>
       val text = if (keepTheirName(name)) DeprecationContract.JavaSameName else DeprecationContract.JavaFacade
-      unwrapped(sourceOf(name)).contains(s"@deprecated $text")
+      unwrapped(sourceOf(name)).contains(s"@deprecated $text @Deprecated(")
     }
 
     assertEquals(undocumented, Seq.empty[String])

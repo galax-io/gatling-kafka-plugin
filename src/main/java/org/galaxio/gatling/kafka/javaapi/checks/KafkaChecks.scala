@@ -24,7 +24,7 @@ import scala.jdk.CollectionConverters._
   * @deprecated
   *   Will be replaced in gatling-kafka-plugin 3.0.0 by the new immutable javaapi.KafkaDsl, Codec and reply checks.
   */
-@Deprecated(since = "2.4.0", forRemoval = true)
+@Deprecated(since = "2.3.0", forRemoval = true)
 object KafkaChecks {
   class SimpleChecksScala extends KafkaCheckSupport {}
 

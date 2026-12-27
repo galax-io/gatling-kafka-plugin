@@ -9,7 +9,7 @@ import scala.util.Using
   */
 object DeprecationContract {
 
-  val Since = "2.4.0"
+  val Since = "2.3.0"
 
   val Protocol: String  =
     "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new " +

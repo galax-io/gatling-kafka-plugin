@@ -14,13 +14,13 @@ import scala.concurrent.duration.FiniteDuration
 
 @deprecated(
   "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 object KafkaProtocol {
 
   @deprecated(
     "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
+    since = "2.3.0",
   )
   trait KafkaMatcher {
     def requestMatch(msg: KafkaProtocolMessage): Array[Byte]
@@ -29,7 +29,7 @@ object KafkaProtocol {
 
   @deprecated(
     "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
+    since = "2.3.0",
   )
   object KafkaKeyMatcher extends KafkaMatcher {
     override def requestMatch(msg: KafkaProtocolMessage): Array[Byte]  = msg.key
@@ -38,7 +38,7 @@ object KafkaProtocol {
 
   @deprecated(
     "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
+    since = "2.3.0",
   )
   object KafkaValueMatcher extends KafkaMatcher {
     override def requestMatch(msg: KafkaProtocolMessage): Array[Byte]  = msg.value
@@ -47,7 +47,7 @@ object KafkaProtocol {
 
   @deprecated(
     "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
+    since = "2.3.0",
   )
   case class KafkaMessageMatcher(keyExtractor: KafkaProtocolMessage => Array[Byte]) extends KafkaMatcher {
     override def requestMatch(msg: KafkaProtocolMessage): Array[Byte]  = keyExtractor(msg)
@@ -129,7 +129,7 @@ object KafkaProtocol {
 
 @deprecated(
   "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 final case class KafkaProtocol(
     producerProperties: Map[String, AnyRef],

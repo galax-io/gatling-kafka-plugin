@@ -18,6 +18,10 @@ final class DeprecationSpec extends munit.FunSuite {
   private def classNamed(name: String): ClassSymbol   = mirror.staticClass(s"$Root.$name")
   private def objectNamed(name: String): ModuleSymbol = mirror.staticModule(s"$Root.$name")
 
+  /** The class and the object of this name, whichever are declared: reflection answers for a missing one with `NoType`. */
+  private def companions(name: String): Seq[Symbol] =
+    Seq(Try(classNamed(name): Symbol), Try(objectNamed(name): Symbol)).flatMap(_.toOption).filter(_.info != NoType)
+
   private def classes(message: String)(names: String*): Seq[Expected] =
     names.map(name => Expected(s"class $name", classNamed(name), message))
 
@@ -67,6 +71,7 @@ final class DeprecationSpec extends munit.FunSuite {
       "actions.KafkaRequestReplyActionBuilder",
     ) ++ objects(Request)("request.KafkaProtocolMessage") ++
       Seq(replyIn, replyOut).map(step => Expected(s"class ${step.fullName}", step, Request)) ++
+      Seq(Expected(s"object ${requestReply.fullName}", requestReply, Request)) ++
       methods(Request)(requestBuilder, "topic", "requestReply") ++
       methods(Request)(classNamed("request.builder.KafkaRequestBuilderBase.OnlyPublishStep"), "send") ++
       methods(Request)(requestReply, "requestTopic") ++
@@ -117,16 +122,24 @@ final class DeprecationSpec extends munit.FunSuite {
     "uuidSerde",
   )
 
-  /** Message and version of the `@deprecated` of a symbol. */
-  private def deprecation(symbol: Symbol): Option[(String, String)] = {
+  private def annotationsOf(symbol: Symbol): Seq[Annotation] = {
     symbol.info
     val annotated = symbol +: (if (symbol.isTerm && symbol.asTerm.isGetter) Seq(symbol.asTerm.accessed) else Nil)
-    annotated
-      .flatMap(_.annotations)
+    annotated.flatMap(_.annotations)
+  }
+
+  /** Whether a symbol is deprecated in any way: with or without a message, by the Scala annotation or the Java one. */
+  private def isDeprecated(symbol: Symbol): Boolean =
+    annotationsOf(symbol).exists { annotation =>
+      annotation.tree.tpe =:= typeOf[deprecated] || annotation.tree.tpe =:= typeOf[java.lang.Deprecated]
+    }
+
+  /** Message and version of the `@deprecated` of a symbol. */
+  private def deprecation(symbol: Symbol): Option[(String, String)] =
+    annotationsOf(symbol)
       .find(_.tree.tpe =:= typeOf[deprecated])
       .map(_.tree.collect { case Literal(Constant(text: String)) => text })
       .collect { case List(message, since) => message -> since }
-  }
 
   test("every replaced Scala type and method names its replacement and the version that marked it") {
     val wrong = replaced.flatMap { expected =>
@@ -147,12 +160,13 @@ final class DeprecationSpec extends munit.FunSuite {
       objectNamed("protocol.KafkaProtocolBuilder"),
       objectNamed("request.builder.KafkaRequestBuilderBase"),
       objectNamed("avro4s"),
-    ) ++ typesThatStay.toSeq.flatMap(name => Try(classNamed(name)).toOption)
+    ) ++ typesThatStay.toSeq.flatMap(companions)
     val members    = dsl.info.member(TermName("kafka")).alternatives ++
       plainSerdes.map(name => dsl.info.member(TermName(name)))
-    val deprecated = (staying ++ members).filter(symbol => deprecation(symbol).nonEmpty).map(_.fullName)
+    val deprecated = (staying ++ members).filter(isDeprecated).map(_.fullName)
 
     assertEquals(dsl.info.member(TermName("kafka")).alternatives.size, 2)
+    assert(!members.contains(NoSymbol), s"a name that stays is gone: $members")
     assertEquals(deprecated, Seq.empty[String])
   }
 
@@ -162,8 +176,7 @@ final class DeprecationSpec extends munit.FunSuite {
       .map(_.stripPrefix(s"$Root."))
       .filterNot(_.startsWith("javaapi."))
       .filter { name =>
-        val companions = Try(classNamed(name): Symbol).toOption ++ Try(objectNamed(name): Symbol).toOption
-        name == "package" || companions.forall(symbol => symbol.isPublic && symbol.privateWithin == NoSymbol)
+        name == "package" || companions(name).exists(symbol => symbol.isPublic && symbol.privateWithin == NoSymbol)
       }
     val marked    = replaced.map(_.symbol.fullName.stripPrefix(s"$Root.")).toSet
 
