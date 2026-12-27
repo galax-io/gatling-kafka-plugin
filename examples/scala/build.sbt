@@ -21,7 +21,7 @@ scalacOptions ++= Seq(
   "-deprecation",
   "-feature",
   "-unchecked",
-  "-Wunused:imports,privates,locals,patvars",
+  "-Wunused:imports,privates,locals,patvars,nowarn",
 )
 
 enablePlugins(GatlingPlugin)
