@@ -26,14 +26,14 @@ import scala.annotation.implicitNotFound
 trait KafkaCheckSupport {
   @deprecated(
     "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
-    since = "2.4.0",
+    since = "2.3.0",
   )
   def avroBody[T: Serde]: CheckBuilder.Find[KafkaMessageCheckType, KafkaProtocolMessage, T] =
     AvroBodyCheckBuilder._avroBody
 
   @deprecated(
     "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
-    since = "2.4.0",
+    since = "2.3.0",
   )
   def simpleCheck(f: KafkaProtocolMessage => Boolean): KafkaCheck =
     Check.Simple(

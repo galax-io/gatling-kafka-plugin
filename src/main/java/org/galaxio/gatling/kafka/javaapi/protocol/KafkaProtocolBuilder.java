@@ -11,7 +11,7 @@ import scala.Function1;
  * @deprecated The class keeps its name in gatling-kafka-plugin 3.0.0, but its methods will be
  *     replaced by a new immutable API.
  */
-@Deprecated(since = "2.4.0", forRemoval = true)
+@Deprecated(since = "2.3.0", forRemoval = true)
 public class KafkaProtocolBuilder implements ProtocolBuilder {
 
     private final org.galaxio.gatling.kafka.protocol.KafkaProtocolBuilder wrapped;

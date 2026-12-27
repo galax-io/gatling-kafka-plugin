@@ -26,7 +26,7 @@ import scala.util.control.NonFatal
 
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 object KafkaMessageTrackerPool {
 
@@ -66,7 +66,7 @@ object KafkaMessageTrackerPool {
 
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 final class KafkaMessageTrackerPool(
     consumerSettings: Map[String, AnyRef],

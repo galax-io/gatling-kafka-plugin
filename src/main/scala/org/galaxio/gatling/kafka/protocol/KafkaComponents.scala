@@ -7,7 +7,7 @@ import org.galaxio.gatling.kafka.client.{KafkaSender, KafkaMessageTrackerPool}
 
 @deprecated(
   "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 case class KafkaComponents(
     coreComponents: CoreComponents,

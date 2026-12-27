@@ -20,7 +20,7 @@ import scala.concurrent.duration.DurationInt
 
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 object KafkaMessageTracker {
 
@@ -146,7 +146,7 @@ object KafkaMessageTracker {
   */
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 class KafkaMessageTracker[K, V](
     name: String,

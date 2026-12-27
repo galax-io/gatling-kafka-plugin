@@ -14,7 +14,7 @@ import org.galaxio.gatling.kafka.KafkaCheck
   */
 @deprecated(
   "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 final case class KafkaAttributes[+K, +V](
     requestName: Expression[String],

@@ -7,7 +7,7 @@ import scala.jdk.CollectionConverters._
 
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 trait KafkaSender {
   def send(protocolMessage: KafkaProtocolMessage)(
@@ -19,7 +19,7 @@ trait KafkaSender {
 
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 object KafkaSender {
   private final class Impl(producer: Producer[Array[Byte], Array[Byte]]) extends KafkaSender {

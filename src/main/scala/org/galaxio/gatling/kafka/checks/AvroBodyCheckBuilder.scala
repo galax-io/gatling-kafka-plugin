@@ -23,7 +23,7 @@ import scala.util.Try
   */
 @deprecated(
   "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
-  since = "2.4.0",
+  since = "2.3.0",
 )
 object AvroBodyCheckBuilder {
 

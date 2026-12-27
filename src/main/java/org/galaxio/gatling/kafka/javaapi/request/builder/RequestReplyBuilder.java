@@ -12,7 +12,7 @@ import java.util.List;
  * @deprecated Will be replaced in gatling-kafka-plugin 3.0.0 by the new immutable javaapi.KafkaDsl,
  *     Codec and reply checks.
  */
-@Deprecated(since = "2.4.0", forRemoval = true)
+@Deprecated(since = "2.3.0", forRemoval = true)
 @SuppressWarnings("removal")
 public class RequestReplyBuilder<K, V> implements ActionBuilder {
 
