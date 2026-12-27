@@ -25,6 +25,7 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{CountDownLatch, TimeUnit}
+import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -41,6 +42,7 @@ import scala.jdk.CollectionConverters._
   * enough requests are issued that the window is hit repeatedly. Every request is answered, so any reply-timeout failure is
   * this bug and nothing else.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class ReplyRegistrationRaceSpec extends munit.FunSuite with TestContainerForAll with StrictLogging {
 
   override val containerDef: ConfluentKafkaContainer.Def = ConfluentKafkaContainer.Def()

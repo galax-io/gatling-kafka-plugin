@@ -21,6 +21,10 @@ import scala.util.Try
   * A deserializer's error is reported by `KafkaRequestFailureMessages.failureCause`: Gatling's own `toValidation` keeps the
   * deepest cause only, which drops the message of the exception the `Serde` threw.
   */
+@deprecated(
+  "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
+  since = "2.4.0",
+)
 object AvroBodyCheckBuilder {
 
   def _avroBody[T: Serde]: CheckBuilder.Find[KafkaMessageCheckType, KafkaProtocolMessage, T] = {

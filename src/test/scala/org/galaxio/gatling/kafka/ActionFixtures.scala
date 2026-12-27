@@ -9,6 +9,7 @@ import io.gatling.core.session.{Expression, Session}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.util.concurrent.atomic.AtomicReference
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
 /** The action after the one under test: keeps every session it is handed, whichever thread hands it over. */
@@ -23,6 +24,7 @@ private[kafka] final class CapturingAction extends Action {
 }
 
 /** A check that yields `outcome` for any reply. The outcome is evaluated on every check, so it may also throw. */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 private[kafka] final class CheckYielding(outcome: => Validation[CheckResult]) extends KafkaCheck {
   override def check(
       response: KafkaProtocolMessage,

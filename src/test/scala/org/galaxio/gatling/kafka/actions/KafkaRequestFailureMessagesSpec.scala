@@ -4,6 +4,9 @@ import org.apache.kafka.common.errors.TimeoutException
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaMessageMatcher, KafkaValueMatcher}
 import org.scalatest.funsuite.AnyFunSuite
 
+import scala.annotation.nowarn
+
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaRequestFailureMessagesSpec extends AnyFunSuite {
 
   test("send failures use broker send wording") {

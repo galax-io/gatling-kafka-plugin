@@ -17,6 +17,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
 /** Issue #227 — a request-reply with no consumer configuration is refused before the run starts, and produce-only is not.
@@ -39,6 +40,7 @@ import scala.concurrent.duration.DurationInt
   * No broker: the precondition runs before anything is acquired or sent, and the produce-only case needs only a sender that
   * records the call.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class ConsumerSettingsRequiredSpec extends munit.FunSuite {
 
   private final class StubClock(now: Long) extends Clock {

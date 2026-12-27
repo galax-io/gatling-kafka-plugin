@@ -153,8 +153,21 @@ docker compose -f docker-compose.kafka.yml down
 | `1.3.x` | `2.0.0` | Removals of topic-less `send(...)`, transitive `kafka-streams-scala`, `responseCode`, `RequestBuilder` trait, and `LazyGenericAvroSerde`. |
 | `2.0.x` | `2.1.0` | Failure messages include exception types; pre-broker rejections report under `<name> [rejected: ...]`; missing consumer `bootstrap.servers` fails before run start. |
 | `2.1.x` – `2.2.x` | `2.3.0` | Java/Kotlin `RequestReplyBuilder.check(...)`, `KafkaProtocolBuilder.matchByValue()` and `matchByMessage(extractor)` return a new builder and leave the receiver unchanged. Code that ignores the returned value no longer gets the check or matcher: use the result, e.g. `var p = protocol.matchByValue();`. `serdeClass` and `ConfluentSerdes.schemaRegistrySerde` look the schema of an Avro **key** up under `<topic>-key` instead of `<topic>-value`: register it there, or requests with an Avro key are not sent. JSON replies above 200,000 bytes are read in the charset of `content_encoding`. `[rejected: not delivered]` also stays out of enclosing group response times, and a record-handling failure ends the shared reply consumer. |
+| `2.3.x` | `2.4.0` | No source break. The parts of the 2.x API that `3.0.0` will replace are deprecated, so compilers start to warn. `3.0.0` is not released: there is nothing to migrate to yet. See [Deprecated API](#deprecated-api). |
 
 See [Migration Guide Reference](docs/reference/migration.md) for the complete version-by-version upgrade instructions and code replacements.
+
+### Deprecated API
+
+Since `2.4.0` compilers warn about the parts of the API that `3.0.0` will replace: most of the Scala DSL and the whole Java and Kotlin facade. They work as before. `3.0.0` is not released, so there is nothing to migrate to yet.
+
+If your build treats warnings as errors, silence them:
+
+- **Scala**, in `build.sbt`: `scalacOptions += "-Wconf:cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*:s"`
+- **Java**, as a `javac` option: `-Xlint:-removal`
+- **Kotlin**, as the first line of the file: `@file:Suppress("DEPRECATION")`
+
+What replaces what is in the [Migration Guide Reference](docs/reference/migration.md#upgrading-to-240).
 
 ## Examples
 

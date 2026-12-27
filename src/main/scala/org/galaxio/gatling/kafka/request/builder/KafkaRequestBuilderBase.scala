@@ -10,7 +10,15 @@ import scala.reflect.ClassTag
 
 object KafkaRequestBuilderBase {
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+    since = "2.4.0",
+  )
   final case class OnlyPublishStep(requestName: Expression[String], producerTopic: Expression[String]) {
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+      since = "2.4.0",
+    )
     def send[V: Serde: ClassTag](value: Expression[V]): KafkaRequestBuilder[Nothing, V] =
       KafkaRequestBuilder[Nothing, V](
         KafkaAttributes(
@@ -26,6 +34,10 @@ object KafkaRequestBuilderBase {
         ),
       )
 
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+      since = "2.4.0",
+    )
     def send[K: Serde: ClassTag, V: Serde: ClassTag](
         key: Expression[K],
         value: Expression[V],
@@ -52,15 +64,35 @@ object KafkaRequestBuilderBase {
 // produce-only, `kafka(name).requestReply.requestTopic(rt).replyTopic(ct).send(...)` for request-reply.
 // The topic-less `send(...)` family that used to sit here built actions with no producer topic, which
 // failed at send time for every scenario that reached them, and was removed in 2.0.0.
+@deprecated(
+  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+  since = "2.4.0",
+)
 case class KafkaRequestBuilderBase(requestName: Expression[String]) {
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+    since = "2.4.0",
+  )
   def topic(producerTopic: Expression[String]): KafkaRequestBuilderBase.OnlyPublishStep =
     KafkaRequestBuilderBase.OnlyPublishStep(requestName, producerTopic)
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+    since = "2.4.0",
+  )
   def requestReply: ReqRepBase.type = ReqRepBase
 
   object ReqRepBase {
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+      since = "2.4.0",
+    )
     case class RROutTopicStep(producerTopic: Expression[String], consumerTopic: Expression[String]) {
+      @deprecated(
+        "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+        since = "2.4.0",
+      )
       def send[K: Serde: ClassTag, V: Serde: ClassTag](
           key: Expression[K],
           payload: Expression[V],
@@ -82,9 +114,21 @@ case class KafkaRequestBuilderBase(requestName: Expression[String]) {
       }
     }
 
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+      since = "2.4.0",
+    )
     case class RRInTopicStep(producerTopic: Expression[String]) {
+      @deprecated(
+        "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+        since = "2.4.0",
+      )
       def replyTopic(consumerTopic: Expression[String]): RROutTopicStep = RROutTopicStep(producerTopic, consumerTopic)
     }
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+      since = "2.4.0",
+    )
     def requestTopic(rt: Expression[String]): RRInTopicStep = RRInTopicStep(rt)
 
   }

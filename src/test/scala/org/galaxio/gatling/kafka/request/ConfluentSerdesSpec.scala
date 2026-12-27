@@ -4,9 +4,11 @@ import org.apache.avro.{Schema, SchemaBuilder}
 import org.apache.avro.generic.{GenericData, GenericRecord}
 
 import java.util.concurrent.{Callable, Executors}
+import scala.annotation.nowarn
 import scala.jdk.CollectionConverters._
 
 /** What `schemaRegistrySerde` hands out, and what it asks the registry for. No Kafka is involved. */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class ConfluentSerdesSpec extends munit.FunSuite {
 
   private val Threads          = 16

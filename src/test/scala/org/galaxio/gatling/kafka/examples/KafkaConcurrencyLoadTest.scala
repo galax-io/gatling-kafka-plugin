@@ -14,6 +14,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
 /** Ad hoc load check for #163: sustained, meaningfully concurrent request-reply traffic through the real Gatling DSL/action
@@ -29,6 +30,7 @@ import scala.concurrent.duration.DurationInt
   * To run it alone against the docker-compose.kafka.yml stack: sbt "Gatling / testOnly
   * org.galaxio.gatling.kafka.examples.KafkaConcurrencyLoadTest"
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaConcurrencyLoadTest extends Simulation with StrictLogging {
 
   private val bootstrap     = "localhost:9093"

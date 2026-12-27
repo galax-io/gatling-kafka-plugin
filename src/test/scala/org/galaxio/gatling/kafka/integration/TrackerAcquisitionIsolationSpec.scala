@@ -19,6 +19,7 @@ import org.testcontainers.utility.DockerImageName
 
 import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, TimeUnit}
+import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -29,6 +30,7 @@ import scala.jdk.CollectionConverters._
   * broker-side stall, not an injected delay, and it is exactly the condition under which the reported defect froze the shared
   * producer.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class TrackerAcquisitionIsolationSpec extends munit.FunSuite with TestContainerForAll {
 
   /** How long the broker holds back the first assignment of a new consumer group. */

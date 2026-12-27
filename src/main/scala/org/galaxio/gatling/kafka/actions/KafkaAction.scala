@@ -12,9 +12,11 @@ import org.galaxio.gatling.kafka.KafkaLogging
 import org.galaxio.gatling.kafka.request.{KafkaProtocolMessage, KeyAwareSerde}
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
+import scala.annotation.nowarn
 import scala.reflect.{ClassTag, classTag}
 import scala.util.Try
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 abstract class KafkaAction[K: ClassTag, V: ClassTag](
     attributes: KafkaAttributes[K, V],
     throttler: Option[ActorRef[Throttler.Command]],

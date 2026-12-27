@@ -36,6 +36,10 @@ object avro4s {
         }
   }
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
+    since = "2.4.0",
+  )
   implicit def serdeAvro4s[T: SchemaFor: Encoder: Decoder]: Serde[T] = {
     val schemaFor = implicitly[SchemaFor[T]]
     Serdes.serdeFrom(

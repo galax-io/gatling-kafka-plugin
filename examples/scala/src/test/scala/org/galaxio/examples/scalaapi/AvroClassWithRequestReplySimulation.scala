@@ -11,9 +11,11 @@ import org.galaxio.gatling.kafka.Predef._
 import org.galaxio.gatling.kafka.actions.KafkaRequestReplyActionBuilder
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class AvroClassWithRequestReplySimulation extends Simulation {
 
   // default serde for unknown classes is avro serde

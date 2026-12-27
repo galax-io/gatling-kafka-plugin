@@ -25,6 +25,7 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -39,6 +40,7 @@ import scala.jdk.CollectionConverters._
   * record size to make the producer reject it deterministically, which surfaces as `RecordTooLargeException` through the
   * delivery callback rather than as a broker-side error, so no fault injection is needed.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class DeliveryFailureReportingSpec extends munit.FunSuite with TestContainerForAll with StrictLogging {
 
   override val containerDef: ConfluentKafkaContainer.Def = ConfluentKafkaContainer.Def()

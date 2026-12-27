@@ -5,10 +5,13 @@ import org.galaxio.gatling.kafka.avro4s._
 
 import java.io.EOFException
 
+import scala.annotation.nowarn
+
 final case class Ingredient(name: String, grams: Int)
 final case class NoFields()
 
 /** The `avro4s` serde: what it reads back, and what it says about a payload it cannot read. */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class Avro4sSpec extends munit.FunSuite {
 
   private val serde   = serdeAvro4s[Ingredient]

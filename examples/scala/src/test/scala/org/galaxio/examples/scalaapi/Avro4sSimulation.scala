@@ -8,6 +8,9 @@ import org.galaxio.gatling.kafka.Predef._
 import org.galaxio.gatling.kafka.avro4s._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 
+import scala.annotation.nowarn
+
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class Avro4sSimulation extends Simulation {
 
   val kafkaAclConf: KafkaProtocol = kafka

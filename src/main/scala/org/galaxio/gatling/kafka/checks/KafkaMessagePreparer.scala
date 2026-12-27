@@ -11,10 +11,13 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.io.ByteArrayInputStream
 import java.nio.charset.{Charset, StandardCharsets}
+import scala.annotation.nowarn
 import scala.util.Try
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 trait KafkaMessagePreparer[P] extends Preparer[KafkaProtocolMessage, P]
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 object KafkaMessagePreparer {
 
   /** The charset the reply names in `content_encoding`, or the configured one when the header is absent or has no value. */

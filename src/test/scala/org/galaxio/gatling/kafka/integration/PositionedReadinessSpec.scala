@@ -12,6 +12,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
 import java.util.concurrent.TimeUnit
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
 
@@ -40,6 +41,7 @@ import scala.jdk.CollectionConverters._
   *
   * On failure the gap `F - S` is reported: that is the number of replies a real run would have silently skipped.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class PositionedReadinessSpec extends munit.FunSuite with TestContainerForAll with StrictLogging {
 
   override val containerDef: ConfluentKafkaContainer.Def = ConfluentKafkaContainer.Def()

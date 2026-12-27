@@ -13,9 +13,11 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.atomic.AtomicBoolean
+import scala.annotation.nowarn
 import scala.reflect.ClassTag
 import scala.util.control.NonFatal
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 final class KafkaRequestAction[K: ClassTag, V: ClassTag](
     val components: KafkaComponents,
     val attributes: KafkaAttributes[K, V],

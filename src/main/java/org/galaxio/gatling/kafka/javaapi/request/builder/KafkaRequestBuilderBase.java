@@ -14,7 +14,12 @@ import static io.gatling.javaapi.core.internal.Expressions.toStaticValueExpressi
  * failed at send time; the headers-taking {@code sendWithClass} additionally threw {@code
  * IllegalArgumentException} from {@code Serdes.serdeFrom(Object.class)} before a scenario could
  * even be constructed.
+ *
+ * @deprecated Will be replaced in gatling-kafka-plugin 3.0.0 by the new immutable javaapi.KafkaDsl,
+ *     Codec and reply checks.
  */
+@Deprecated(since = "2.4.0", forRemoval = true)
+@SuppressWarnings("removal")
 public class KafkaRequestBuilderBase {
 
     private final org.galaxio.gatling.kafka.request.builder.KafkaRequestBuilderBase wrapped;
