@@ -2,9 +2,6 @@ package org.galaxio.gatling.kafka
 
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
-import scala.annotation.nowarn
-
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaLoggingSpec extends munit.FunSuite {
 
   private object TestLogging extends KafkaLogging {

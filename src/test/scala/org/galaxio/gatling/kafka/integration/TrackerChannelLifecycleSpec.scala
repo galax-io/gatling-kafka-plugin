@@ -4,13 +4,11 @@ import io.gatling.core.actor.ActorRef
 import org.galaxio.gatling.kafka.client.KafkaMessageTracker
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaMatcher, KafkaMessageMatcher}
 
-import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 /** A reply topic somebody is using, or is about to use, stays subscribed whatever order releases, acquisitions and the
   * consumer's turns come in; a topic nobody uses is given back.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class TrackerChannelLifecycleSpec extends munit.FunSuite with LifecycleHarness {
 
   /** A matcher of its own, so a test can hold several channels on one topic: the pool tells matchers apart by identity. */

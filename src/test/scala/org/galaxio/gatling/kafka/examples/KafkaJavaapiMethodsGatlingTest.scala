@@ -10,7 +10,6 @@ import org.galaxio.gatling.kafka.javaapi.KafkaDsl._
 import org.galaxio.gatling.kafka.javaapi.request.expressions.JExpression
 
 import java.util.concurrent.atomic.AtomicInteger
-import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
 /** Scala driving the Java facade end to end, so the facade keeps broker-backed coverage here even though the Java examples run
@@ -23,7 +22,6 @@ import scala.concurrent.duration.DurationInt
   * This declared no assertions at all until #248. Gatling exits 0 when a simulation asserts nothing, whatever happened during
   * the run, so every request here could KO and CI would still report the harness green.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaJavaapiMethodsGatlingTest extends Simulation {
 
   /** The five facade calls the scenario below exercises, one request each. */

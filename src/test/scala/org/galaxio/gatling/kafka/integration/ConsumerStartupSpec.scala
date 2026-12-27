@@ -13,7 +13,6 @@ import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaKeyMatcher
 
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.{CountDownLatch, TimeUnit}
-import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -29,7 +28,6 @@ import scala.jdk.CollectionConverters._
   * These tests need no shortened timeout to reach that state, because there is no longer a timed initialization phase to wait
   * out: the consumer waits for a subscription request and is woken when one arrives.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class ConsumerStartupSpec extends munit.FunSuite with TestContainerForAll {
 
   override val containerDef: ConfluentKafkaContainer.Def = ConfluentKafkaContainer.Def()

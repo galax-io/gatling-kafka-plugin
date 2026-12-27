@@ -23,12 +23,6 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage;
 import java.nio.ByteBuffer;
 import java.util.function.Function;
 
-/**
- * @deprecated The class keeps its name in gatling-kafka-plugin 3.0.0, but its methods will be
- *     replaced by a new immutable API.
- */
-@Deprecated(since = "2.4.0", forRemoval = true)
-@SuppressWarnings("removal")
 public final class KafkaDsl {
 
     public static <T> JExpression<T> cf(T t) {

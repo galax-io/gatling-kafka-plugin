@@ -5,10 +5,6 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import scala.jdk.CollectionConverters._
 
-@deprecated(
-  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
-)
 trait KafkaSender {
   def send(protocolMessage: KafkaProtocolMessage)(
       onSuccess: RecordMetadata => Unit,
@@ -17,10 +13,6 @@ trait KafkaSender {
   def close(): Unit
 }
 
-@deprecated(
-  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
-)
 object KafkaSender {
   private final class Impl(producer: Producer[Array[Byte], Array[Byte]]) extends KafkaSender {
     override def send(

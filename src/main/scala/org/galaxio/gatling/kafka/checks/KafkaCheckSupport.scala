@@ -19,22 +19,12 @@ import org.galaxio.gatling.kafka.KafkaCheck
 import org.galaxio.gatling.kafka.checks.KafkaCheckMaterializer.KafkaMessageCheckType
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
-import scala.annotation.nowarn
 import scala.annotation.implicitNotFound
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 trait KafkaCheckSupport {
-  @deprecated(
-    "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
-    since = "2.4.0",
-  )
   def avroBody[T: Serde]: CheckBuilder.Find[KafkaMessageCheckType, KafkaProtocolMessage, T] =
     AvroBodyCheckBuilder._avroBody
 
-  @deprecated(
-    "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
-    since = "2.4.0",
-  )
   def simpleCheck(f: KafkaProtocolMessage => Boolean): KafkaCheck =
     Check.Simple(
       (response: KafkaProtocolMessage, _: Session, _: PreparedCache) =>

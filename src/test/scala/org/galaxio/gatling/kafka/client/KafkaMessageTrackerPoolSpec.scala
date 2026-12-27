@@ -8,10 +8,8 @@ import org.apache.kafka.common.serialization.{ByteArrayDeserializer, ByteArraySe
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaKeyMatcher
 
 import java.util.concurrent.atomic.AtomicReference
-import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaMessageTrackerPoolSpec extends munit.FunSuite {
 
   test("tracker fails fast after consumer failure and does not reuse cached trackers") {

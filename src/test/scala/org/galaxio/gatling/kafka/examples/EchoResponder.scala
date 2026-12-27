@@ -10,8 +10,6 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.util.concurrent.{ConcurrentHashMap, CountDownLatch, TimeUnit}
 
-import scala.annotation.nowarn
-
 /** Stands in for the service under test: consumes each request topic in `echoRoutes` and republishes the record onto the reply
   * topic it maps to.
   *
@@ -31,7 +29,6 @@ import scala.annotation.nowarn
   *   used to take the virtual user down with it: the body check NPE'd inside the tracker, which had no catch, so the user was
   *   never continued — no success, no failure, no next request (issue #168).
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 private[examples] object EchoResponder {
 
   /** The header a request-reply may correlate on, echoed back onto the reply.
@@ -51,7 +48,6 @@ private[examples] object EchoResponder {
     message.headers.flatMap(hs => Option(hs.lastHeader(CorrelationHeader))).map(_.value()).orNull
 }
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 private[examples] final class EchoResponder(
     bootstrap: String,
     groupId: String,

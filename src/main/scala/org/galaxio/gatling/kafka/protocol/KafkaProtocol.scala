@@ -12,43 +12,23 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.duration.FiniteDuration
 
-@deprecated(
-  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-  since = "2.4.0",
-)
 object KafkaProtocol {
 
-  @deprecated(
-    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
-  )
   trait KafkaMatcher {
     def requestMatch(msg: KafkaProtocolMessage): Array[Byte]
     def responseMatch(msg: KafkaProtocolMessage): Array[Byte]
   }
 
-  @deprecated(
-    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
-  )
   object KafkaKeyMatcher extends KafkaMatcher {
     override def requestMatch(msg: KafkaProtocolMessage): Array[Byte]  = msg.key
     override def responseMatch(msg: KafkaProtocolMessage): Array[Byte] = msg.key
   }
 
-  @deprecated(
-    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
-  )
   object KafkaValueMatcher extends KafkaMatcher {
     override def requestMatch(msg: KafkaProtocolMessage): Array[Byte]  = msg.value
     override def responseMatch(msg: KafkaProtocolMessage): Array[Byte] = msg.value
   }
 
-  @deprecated(
-    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-    since = "2.4.0",
-  )
   case class KafkaMessageMatcher(keyExtractor: KafkaProtocolMessage => Array[Byte]) extends KafkaMatcher {
     override def requestMatch(msg: KafkaProtocolMessage): Array[Byte]  = keyExtractor(msg)
     override def responseMatch(msg: KafkaProtocolMessage): Array[Byte] = keyExtractor(msg)
@@ -127,10 +107,6 @@ object KafkaProtocol {
   }
 }
 
-@deprecated(
-  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
-  since = "2.4.0",
-)
 final case class KafkaProtocol(
     producerProperties: Map[String, AnyRef],
     consumerProperties: Map[String, AnyRef],

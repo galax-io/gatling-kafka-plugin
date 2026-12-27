@@ -9,10 +9,8 @@ import org.galaxio.gatling.kafka.avro4s._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
-import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 object ReadmeExamplesCompileOnly {
 
   val producerOnlyProtocol: KafkaProtocol = kafka.properties(

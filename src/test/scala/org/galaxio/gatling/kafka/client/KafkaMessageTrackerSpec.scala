@@ -21,9 +21,6 @@ import org.galaxio.gatling.kafka.CheckYielding
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 
-import scala.annotation.nowarn
-
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaMessageTrackerSpec extends munit.FunSuite {
 
   test("consumer failure fails pending request immediately with explicit error") {

@@ -1,7 +1,5 @@
 package org.galaxio.gatling.kafka.classpath
 
-import scala.annotation.nowarn
-
 /** Contract E1: the default DSL entry points must be usable with only the inherited dependency set.
   *
   * The Confluent Avro artifacts are optional and not inherited by consumers, but `Predef` is imported by every simulation —
@@ -15,7 +13,6 @@ import scala.annotation.nowarn
   * `specs/005-classpath-dependency-shedding/tasks.md`. Until that exists, this suite is the only enforcement of E1, which is
   * why it carries the positive control below rather than trusting its own mechanism.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 final class PlainClasspathIsolationSpec extends munit.FunSuite {
 
   private val ConfluentAvroSerde = "io.confluent.kafka.streams.serdes.avro.GenericAvroSerde"

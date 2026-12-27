@@ -9,10 +9,8 @@ import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.util.concurrent.atomic.AtomicInteger
-import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class MatchSimulation extends Simulation {
 
   val kafkaProtocolMatchByValue: KafkaProtocol = kafka

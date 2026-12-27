@@ -6,9 +6,6 @@ import org.apache.kafka.clients.producer.ProducerConfig
 import org.galaxio.gatling.kafka.Predef._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 
-import scala.annotation.nowarn
-
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class ProducerSimulation extends Simulation {
 
   val kafkaConsumerConf: KafkaProtocol =

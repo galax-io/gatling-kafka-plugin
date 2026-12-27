@@ -9,7 +9,6 @@ import org.apache.kafka.common.header.internals.RecordHeaders
 import org.galaxio.gatling.kafka.Predef._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 
-import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
 /** The five ways a request-reply is supposed to fail, and the counts that prove each one still does.
@@ -24,7 +23,6 @@ import scala.concurrent.duration.DurationInt
   * one starting to pass. The earlier `lte` bound was satisfied by zero — a reply timeout that silently stopped firing left the
   * run green with its only timeout coverage gone.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaFailureModesGatlingTest extends Simulation {
 
   private val bootstrap = "localhost:9093"

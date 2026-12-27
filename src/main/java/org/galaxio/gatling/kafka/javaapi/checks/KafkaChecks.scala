@@ -19,12 +19,6 @@ import org.galaxio.gatling.kafka.{KafkaCheck, checks}
 import java.{util => ju}
 import scala.jdk.CollectionConverters._
 
-/** Checks of the 2.x Java facade.
-  *
-  * @deprecated
-  *   Will be replaced in gatling-kafka-plugin 3.0.0 by the new immutable javaapi.KafkaDsl, Codec and reply checks.
-  */
-@Deprecated(since = "2.4.0", forRemoval = true)
 object KafkaChecks {
   class SimpleChecksScala extends KafkaCheckSupport {}
 

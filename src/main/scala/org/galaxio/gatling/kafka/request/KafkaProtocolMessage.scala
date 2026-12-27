@@ -24,10 +24,6 @@ import org.apache.kafka.common.header.Headers
   *   any supplementary headers e.g. serde related headers
   */
 
-@deprecated(
-  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
-  since = "2.4.0",
-)
 final case class KafkaProtocolMessage(
     key: Array[Byte],
     value: Array[Byte],
@@ -40,10 +36,6 @@ final case class KafkaProtocolMessage(
   }
 }
 
-@deprecated(
-  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
-  since = "2.4.0",
-)
 object KafkaProtocolMessage {
   def from(consumerRecord: ConsumerRecord[Array[Byte], Array[Byte]], inputTopic: Option[String]): KafkaProtocolMessage =
     KafkaProtocolMessage(

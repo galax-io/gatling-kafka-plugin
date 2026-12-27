@@ -24,7 +24,6 @@ import org.testcontainers.utility.DockerImageName
 
 import java.time.Duration
 import java.util.concurrent.TimeUnit
-import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
 import scala.reflect.ClassTag
@@ -33,7 +32,6 @@ import scala.reflect.ClassTag
   *
   * The registry only holds what a test registered itself, so a subject nobody registered here was registered by the plugin.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
 
   private final class Registry

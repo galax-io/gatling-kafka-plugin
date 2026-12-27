@@ -9,10 +9,8 @@ import org.galaxio.gatling.kafka.protocol.{KafkaProtocol, KafkaProtocolBuilder}
 import org.galaxio.gatling.kafka.request.KafkaSerdesImplicits
 import org.galaxio.gatling.kafka.request.builder.{KafkaRequestBuilder, KafkaRequestBuilderBase}
 
-import scala.annotation.nowarn
 import scala.jdk.CollectionConverters._
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 trait KafkaDsl extends KafkaCheckSupport with KafkaSerdesImplicits {
 
   val kafka: KafkaProtocolBuilder.type = KafkaProtocolBuilder

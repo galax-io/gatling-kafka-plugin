@@ -20,7 +20,6 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -28,7 +27,6 @@ import scala.jdk.CollectionConverters._
   * forward for the virtual user, and an interval counted towards the enclosing groups only when it measured the system under
   * test.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class RequestOutcomeSpec extends munit.FunSuite with LifecycleHarness {
 
   private val Group           = "orders-flow"

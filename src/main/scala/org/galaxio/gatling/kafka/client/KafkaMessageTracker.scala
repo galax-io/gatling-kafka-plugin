@@ -18,10 +18,6 @@ import scala.collection.mutable
 import scala.util.control.NonFatal
 import scala.concurrent.duration.DurationInt
 
-@deprecated(
-  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
-)
 object KafkaMessageTracker {
 
   def actor[K, V](
@@ -80,8 +76,9 @@ object KafkaMessageTracker {
     *
     * `errorType` is kept, ignored, rather than deleted: this is a published case class, so dropping a field would change
     * `apply`, `copy`, `unapply` and the accessor and break anything compiled against 2.0.x at run time. Removal belongs in the
-    * next major release, after this deprecation cycle. It carries no `@deprecated` annotation of its own because the whole
-    * tracker is deprecated already.
+    * next major release, after this deprecation cycle. It carries no `@deprecated` annotation because a case-class parameter
+    * propagates the warning into its own synthesized `apply`/`copy`, which `-Xfatal-warnings` rejects and which the build
+    * forbids suppressing with `@nowarn`.
     *
     * @deprecated
     *   nothing reads `errorType`; put the failure's kind in `errorMessage` via `KafkaRequestFailureMessages.failureCause`
@@ -144,10 +141,6 @@ object KafkaMessageTracker {
 
 /** Actor to record request and response Kafka Events, publishing data to the Gatling core DataWriter
   */
-@deprecated(
-  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
-)
 class KafkaMessageTracker[K, V](
     name: String,
     statsEngine: StatsEngine,

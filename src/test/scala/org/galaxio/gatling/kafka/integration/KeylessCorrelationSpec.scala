@@ -25,7 +25,6 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{ConcurrentHashMap, CountDownLatch, TimeUnit}
-import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -44,7 +43,6 @@ import scala.jdk.CollectionConverters._
   *     matcher never looked at the key. It is here so that carrying the key as `null` cannot silently break correlation that
   *     already worked — which is the obvious way to get this fix wrong.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KeylessCorrelationSpec extends munit.FunSuite with TestContainerForAll with StrictLogging {
 
   override val containerDef: ConfluentKafkaContainer.Def = ConfluentKafkaContainer.Def()

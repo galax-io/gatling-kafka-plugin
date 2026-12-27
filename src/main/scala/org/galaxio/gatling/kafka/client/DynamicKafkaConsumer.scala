@@ -14,10 +14,6 @@ import scala.collection.mutable
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
-@deprecated(
-  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
-)
 object DynamicKafkaConsumer {
 
   def apply[K, V](
@@ -67,10 +63,6 @@ object DynamicKafkaConsumer {
   private[client] val consumerClosedMessage = "Kafka consumer is closed; topic subscription will not complete"
 }
 
-@deprecated(
-  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
-  since = "2.4.0",
-)
 final class DynamicKafkaConsumer[K, V] private (
     settings: Properties,
     topics: Set[String],

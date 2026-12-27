@@ -38,7 +38,6 @@ import java.util.concurrent.{
   TimeUnit,
 }
 import java.util.{AbstractQueue, UUID}
-import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 import scala.util.{Failure, Success, Try}
@@ -123,7 +122,6 @@ private[integration] final class InterceptedClock extends Clock {
   override def nowMillis: Long = { onRead(); System.currentTimeMillis() }
 }
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 private[integration] object Reflection {
   def read(owner: AnyRef, name: String): AnyRef = {
     val field = owner.getClass.getDeclaredField(name)
@@ -152,7 +150,6 @@ private[integration] object Reflection {
   * The stopping points are places both the pool and the consumer already pass through — their queues, their executor, their
   * clock — so nothing exists in the production code for the sake of these suites.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 private[integration] trait LifecycleHarness extends TestContainerForAll { self: munit.FunSuite =>
 
   override val containerDef: ContainerDef { type Container = ConfluentKafkaContainer } =

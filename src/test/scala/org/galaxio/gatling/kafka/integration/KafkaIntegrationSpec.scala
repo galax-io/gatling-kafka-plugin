@@ -13,10 +13,8 @@ import org.testcontainers.utility.DockerImageName
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, TimeUnit, TimeoutException}
-import scala.annotation.nowarn
 import scala.jdk.CollectionConverters._
 
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaIntegrationSpec extends munit.FunSuite with TestContainerForAll {
 
   // Auto-create is off so that "a topic that does not exist" is a state the broker actually holds,

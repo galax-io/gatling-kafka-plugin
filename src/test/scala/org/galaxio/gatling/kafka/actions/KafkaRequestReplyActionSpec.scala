@@ -22,7 +22,6 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
-import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 /** Issue #167 — a request-reply that supplies nothing the configured matcher can correlate on must be failed before it is sent,
@@ -36,7 +35,6 @@ import scala.concurrent.duration.{DurationInt, FiniteDuration}
   * so the interesting assertions are that the outcome is reported at all and that the sender is never called — both of which
   * are deterministic and need nothing running. The end-to-end behaviour against a real broker is `KeylessCorrelationSpec`.
   */
-@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaRequestReplyActionSpec extends munit.FunSuite {
 
   private final class StubClock(now: Long) extends Clock {
