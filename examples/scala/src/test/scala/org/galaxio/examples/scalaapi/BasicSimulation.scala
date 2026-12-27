@@ -11,8 +11,10 @@ import org.apache.kafka.common.header.internals.RecordHeaders
 import org.galaxio.gatling.kafka.Predef._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class BasicSimulation extends Simulation {
 
   def kafkaProtocolC: KafkaProtocol = kafka

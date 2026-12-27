@@ -7,9 +7,13 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import java.nio.ByteBuffer
 import java.nio.charset.{CharacterCodingException, CodingErrorAction, StandardCharsets}
 
+import scala.annotation.nowarn
+
 package object kafka {
+  @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
   type KafkaCheck = Check[KafkaProtocolMessage]
 
+  @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
   trait KafkaLogging extends StrictLogging {
     private val Utf8                = StandardCharsets.UTF_8
     private val BinaryPreviewLength = 24

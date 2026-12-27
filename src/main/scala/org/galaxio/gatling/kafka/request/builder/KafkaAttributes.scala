@@ -12,6 +12,10 @@ import org.galaxio.gatling.kafka.KafkaCheck
   * @param consumerTopic
   *   the reply topic, absent for produce-only requests
   */
+@deprecated(
+  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+  since = "2.4.0",
+)
 final case class KafkaAttributes[+K, +V](
     requestName: Expression[String],
     producerTopic: Expression[String],

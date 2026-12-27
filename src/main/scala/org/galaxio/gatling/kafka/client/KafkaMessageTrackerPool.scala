@@ -24,6 +24,10 @@ import java.util.concurrent.{
 import scala.concurrent.duration.FiniteDuration
 import scala.util.control.NonFatal
 
+@deprecated(
+  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
+  since = "2.4.0",
+)
 object KafkaMessageTrackerPool {
 
   def apply(
@@ -60,6 +64,10 @@ object KafkaMessageTrackerPool {
   private val instanceCounter = new AtomicLong(0)
 }
 
+@deprecated(
+  "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
+  since = "2.4.0",
+)
 final class KafkaMessageTrackerPool(
     consumerSettings: Map[String, AnyRef],
     actorSystem: ActorSystem,

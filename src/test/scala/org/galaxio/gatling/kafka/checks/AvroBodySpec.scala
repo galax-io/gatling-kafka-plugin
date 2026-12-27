@@ -10,7 +10,10 @@ import org.galaxio.gatling.kafka.avro4s._
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.{Ingredient, KafkaCheck}
 
+import scala.annotation.nowarn
+
 /** What `avroBody` reports about a reply, which is the text a user sees in the failure of the request. */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class AvroBodySpec extends munit.FunSuite {
 
   private val cheese               = Ingredient("cheese", 70)

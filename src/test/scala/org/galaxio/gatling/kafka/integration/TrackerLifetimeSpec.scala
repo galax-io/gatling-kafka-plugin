@@ -25,6 +25,7 @@ import org.testcontainers.utility.DockerImageName
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{CountDownLatch, TimeUnit}
+import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -39,6 +40,7 @@ import scala.jdk.CollectionConverters._
   * wired inside the action. A pool-level test could not trigger it without naming symbols that stop existing, and would
   * therefore not compile on both sides of the change.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class TrackerLifetimeSpec extends munit.FunSuite with TestContainerForAll {
 
   /** Requests in the sequential-reuse run. Three is the discriminating minimum — one establishes the channel, the second proves

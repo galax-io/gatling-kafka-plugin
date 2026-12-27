@@ -25,10 +25,12 @@ import java.util.concurrent.{
   ExecutionException,
   TimeUnit,
 }
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
 
 /** How the consumer behind every reply channel starts serving a topic, keeps serving it, and stops. */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class ConsumerLifecycleSpec extends munit.FunSuite with LifecycleHarness {
 
   private type Bytes = Array[Byte]

@@ -8,6 +8,31 @@ useReadableConsoleGit
 
 val scalaV = "2.13.18"
 
+/** Compiler flags of every Scala source here, tests included. They turn residue into a build failure.
+  *
+  * Every audit of this repository has re-derived the same finding — unused imports and a private member nobody reads — so the
+  * compiler asserts it instead. `params` and `implicits` are deliberately absent: `override`s implementing Gatling's and
+  * Kafka's interfaces cannot drop a parameter, and KafkaCheckSupport is a wall of implicit conversions, so including them would
+  * buy coverage with annotations.
+  *
+  * The one suppression allowed is for this plugin's own deprecated API, which its code and tests keep using until 3.0.0:
+  * `@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")` on the type that uses it. The origin filter keeps a
+  * deprecated call into any other library fatal, and `nowarn` below makes a suppression that suppresses nothing fatal too.
+  */
+val strictScalacOptions = Seq(
+  "-encoding",
+  "UTF-8",
+  "-Xfatal-warnings",
+  "-deprecation",
+  "-feature",
+  "-unchecked",
+  "-Wunused:imports,privates,locals,patvars,nowarn",
+  "-language:implicitConversions",
+  "-language:higherKinds",
+  "-language:existentials",
+  "-language:postfixOps",
+)
+
 lazy val root = (project in file("."))
   .enablePlugins(GitVersioning, GatlingPlugin)
   .settings(
@@ -27,29 +52,8 @@ lazy val root = (project in file("."))
     Gatling / publishArtifact              := false,
     GatlingIt / publishArtifact            := false,
     // Binary-compatibility check against the latest published release.
-    mimaPreviousArtifacts                  := Set(organization.value %% name.value % "2.1.0"),
-    scalacOptions ++= Seq(
-      "-encoding",
-      "UTF-8",            // Option and arguments on same line
-      "-Xfatal-warnings", // New lines for each options
-      "-deprecation",
-      "-feature",
-      "-unchecked",
-      // Residue guard. Every audit of this repository has re-derived the same finding — unused imports
-      // and a private member nobody reads — so the compiler asserts it instead. Fatal by virtue of
-      // -Xfatal-warnings above, and it must stay satisfiable with no @nowarn anywhere: a suppression is
-      // evidence the wrong warning class was chosen, not a fix.
-      //
-      // `params` and `implicits` are deliberately absent. This codebase is dense with their classic
-      // false-positive sources — `override`s implementing Gatling's and Kafka's interfaces cannot drop a
-      // parameter, and KafkaCheckSupport is a wall of implicit conversions — so including them would buy
-      // coverage with annotations and turn a self-enforcing guard into a suppression habit.
-      "-Wunused:imports,privates,locals,patvars",
-      "-language:implicitConversions",
-      "-language:higherKinds",
-      "-language:existentials",
-      "-language:postfixOps",
-    ),
+    mimaPreviousArtifacts                  := Set(organization.value %% name.value % "2.2.0"),
+    scalacOptions ++= strictScalacOptions,
   )
 
 // ---------------------------------------------------------------------------------------------

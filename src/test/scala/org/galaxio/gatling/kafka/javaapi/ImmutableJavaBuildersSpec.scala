@@ -7,8 +7,10 @@ import org.galaxio.gatling.kafka.javaapi.request.builder.RequestReplyBuilder
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
+import scala.annotation.nowarn
 import scala.jdk.CollectionConverters._
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class ImmutableJavaBuildersSpec extends munit.FunSuite {
 
   private def base: RequestReplyBuilder[String, String] =

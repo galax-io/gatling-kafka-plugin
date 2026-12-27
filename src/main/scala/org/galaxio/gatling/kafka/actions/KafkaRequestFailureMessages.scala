@@ -2,10 +2,13 @@ package org.galaxio.gatling.kafka.actions
 
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaMatcher, KafkaMessageMatcher, KafkaValueMatcher}
 
+import scala.annotation.nowarn
+
 /** Visible to the whole plugin, not just `actions`: [[KafkaRequestFailureMessages.failureCause]] is the one rule for turning a
   * `Throwable` into what a report shows, and the tracker and the tracker pool build failure messages too. Scoped to `actions`
   * it could only ever be applied at the three call sites that happen to live there.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 private[kafka] object KafkaRequestFailureMessages {
 
   /** A request-reply outcome in which no record reached the broker.

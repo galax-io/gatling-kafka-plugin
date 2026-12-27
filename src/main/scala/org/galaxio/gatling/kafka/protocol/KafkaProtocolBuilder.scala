@@ -10,15 +10,31 @@ import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 object KafkaProtocolBuilder {
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   def producerSettings(ps: Map[String, AnyRef]): KPProducerSettingsStep = KPProducerSettingsStep(ps)
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   def producerSettings(pp: (String, AnyRef), pps: (String, AnyRef)*): KPProducerSettingsStep = producerSettings(
     (pp +: pps).toMap,
   )
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   def properties(producerSettings: Map[String, Object]): KafkaProtocolBuilder =
     KafkaProtocolBuilder(producerSettings, Map.empty, 60.seconds)
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   def properties(p: (String, AnyRef), ps: (String, AnyRef)*): KafkaProtocolBuilder =
     properties((p +: ps).toMap)
 
@@ -26,20 +42,48 @@ object KafkaProtocolBuilder {
     * `withDefaultTimeout` pair that used to sit on this step was removed in 2.0.0 — no example, test or README recipe reached
     * it. Use `properties(...)` for a produce-only protocol, or continue to `consumeSettings(...)`.
     */
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   case class KPProducerSettingsStep(producerSettings: Map[String, AnyRef]) {
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+      since = "2.4.0",
+    )
     def consumeSettings(cs: Map[String, AnyRef]): KPConsumeSettingsStep = KPConsumeSettingsStep(producerSettings, cs)
 
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+      since = "2.4.0",
+    )
     def consumeSettings(cp: (String, AnyRef), cps: (String, AnyRef)*): KPConsumeSettingsStep = consumeSettings(
       (cp +: cps).toMap,
     )
   }
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   case class KPConsumeSettingsStep(producerSettings: Map[String, AnyRef], consumeSettings: Map[String, AnyRef]) {
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+      since = "2.4.0",
+    )
     def timeout(t: FiniteDuration): KafkaProtocolBuilder = KafkaProtocolBuilder(producerSettings, consumeSettings, t)
+    @deprecated(
+      "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+      since = "2.4.0",
+    )
     def withDefaultTimeout: KafkaProtocolBuilder         = KafkaProtocolBuilder(producerSettings, consumeSettings, 60.seconds)
   }
 }
 
+@deprecated(
+  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+  since = "2.4.0",
+)
 final case class KafkaProtocolBuilder(
     producerSettings: Map[String, AnyRef],
     consumeSettings: Map[String, AnyRef],
@@ -47,9 +91,17 @@ final case class KafkaProtocolBuilder(
     messageMatcher: KafkaMatcher = KafkaKeyMatcher,
 ) {
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   def matchByValue: KafkaProtocolBuilder =
     messageMatcher(KafkaValueMatcher)
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",
+    since = "2.4.0",
+  )
   def matchByMessage(keyExtractor: KafkaProtocolMessage => Array[Byte]): KafkaProtocolBuilder =
     messageMatcher(KafkaMessageMatcher(keyExtractor))
 

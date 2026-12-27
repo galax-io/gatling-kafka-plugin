@@ -8,6 +8,10 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import scala.reflect.ClassTag
 
+@deprecated(
+  "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+  since = "2.4.0",
+)
 final class KafkaRequestActionBuilder[+K: ClassTag, +V: ClassTag](attributes: KafkaAttributes[K, V]) extends ActionBuilder {
 
   override def build(ctx: ScenarioContext, next: Action): Action = {

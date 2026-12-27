@@ -9,6 +9,7 @@ import org.galaxio.gatling.kafka.avro4s._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
 /** The round trips that must work: produce-only, request-reply across three serializations, and keyless correlation by value.
@@ -18,6 +19,7 @@ import scala.concurrent.duration.DurationInt
   * [[KafkaFailureModesGatlingTest]]. They used to be scenarios in this file, which meant a completely healthy run ended with
   * six errors on the console and no way to tell them apart from a regression at a glance.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaGatlingTest extends Simulation {
 
   case class Ingredient(name: String, sugar: Double, fat: Double)

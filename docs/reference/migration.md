@@ -14,6 +14,49 @@ Version-by-version upgrade paths and breaking or behavioral changes across `gatl
 | `1.3.x` | `2.0.0` | Source-breaking removals of non-working or unreachable APIs (`send(...)` without topic, `kafka-streams-scala` transitive dep, `responseCode`, `RequestBuilder` trait, `LazyGenericAvroSerde`). |
 | `2.0.x` | `2.1.0` | No source break. Failure messages include exception types, and pre-broker rejections report under `<name> [rejected: ...]`. |
 | `2.1.x` – `2.2.x` | `2.3.0` | No source break. Java/Kotlin builders `check(...)`, `matchByValue()` and `matchByMessage(...)` return a new builder: use the returned value. The schema of an Avro key is looked up under `<topic>-key`: register it there. Large JSON replies are read in the charset of `content_encoding`. `[rejected: not delivered]` stays out of enclosing group time, thrown send/serializer/matcher errors are reported cleanly, reply topics stay subscribed during acquisition, and a record-handling failure ends the reply consumer. |
+| `2.3.x` | `2.4.0` | No source break. The parts of the 2.x API that `3.0.0` will replace are deprecated, so compilers start to warn. `3.0.0` is not released: there is nothing to migrate to yet. |
+
+---
+
+## Upgrading to `2.4.0`
+
+### The API That `3.0.0` Replaces Is Deprecated
+
+Nothing changes in how simulations run, and no signature changes. Compilers now warn about the parts of the API that `3.0.0` will replace.
+
+`3.0.0` is not released, so there is nothing to migrate to yet. Keep using the 2.x API and silence the warnings if they get in the way.
+
+| Used today | In `3.0.0` |
+|---|---|
+| Scala protocol settings: `producerSettings`, `properties`, `consumeSettings`, `timeout`, `withDefaultTimeout`, `matchByValue`, `matchByMessage` | `kafka.brokers(...)`, `.security(...)`, `.schemaRegistry(...)` and new correlation and reply deadline settings |
+| Scala requests: `topic`, `send`, `requestReply`, `requestTopic`, `replyTopic` | `kafka("...").produce(...)`, `.call(...)`, `.expect(...)` and `kafka.mark(...)` |
+| Scala serdes and checks: `serdeClass`, `avroSerde`, `serdeAvro4s`, `ConfluentSerdes`, `avroBody`, `simpleCheck`, `check` on a request-reply | `Codec.*` and new reply checks |
+| Transport classes: `KafkaSender`, `DynamicKafkaConsumer`, `KafkaMessageTracker`, `KafkaMessageTrackerPool` | `ProducerDispatch` and `TopicIntake` |
+| Java and Kotlin: every type in `org.galaxio.gatling.kafka.javaapi` | A new immutable API. `KafkaDsl` and `KafkaProtocolBuilder` keep their names, but not their methods |
+
+In Scala, `kafka`, `Predef` and the implicit serdes of plain types such as `String` and `Long` are not deprecated.
+
+### Silencing the Warnings
+
+You need this if your build treats warnings as errors. Each setting covers a whole build or a whole file.
+
+**Scala**, in `build.sbt`. Only the warnings about this plugin are silenced:
+
+```scala
+scalacOptions += "-Wconf:cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*:s"
+```
+
+**Java**, as a `javac` option. It silences every removal warning, not only those about this plugin. `@SuppressWarnings("removal")` on a class does not cover its `import static` of `KafkaDsl`:
+
+```text
+-Xlint:-removal
+```
+
+**Kotlin**, as the first line of the simulation file. It silences every deprecation warning in the file. `@Suppress` on a class does not cover its imports:
+
+```kotlin
+@file:Suppress("DEPRECATION")
+```
 
 ---
 

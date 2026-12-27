@@ -15,10 +15,14 @@ import net.sf.saxon.s9api.XdmNode
 import org.galaxio.gatling.kafka.KafkaCheck
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
+import scala.annotation.nowarn
+
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 final class KafkaCheckMaterializer[T, P] private[KafkaCheckMaterializer] (
     override val preparer: Preparer[KafkaProtocolMessage, P],
 ) extends CheckMaterializer[T, KafkaCheck, KafkaProtocolMessage, P](identity)
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 object KafkaCheckMaterializer {
   def xpath(configuration: GatlingConfiguration): KafkaCheckMaterializer[XPathCheckType, XdmNode] =
     new KafkaCheckMaterializer(KafkaMessagePreparer.xmlPreparer(configuration))

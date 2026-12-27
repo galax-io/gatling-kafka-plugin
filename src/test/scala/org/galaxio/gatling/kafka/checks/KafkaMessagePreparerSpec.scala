@@ -5,6 +5,8 @@ import io.gatling.core.config.GatlingConfiguration
 import org.apache.kafka.common.header.internals.RecordHeaders
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
+import scala.annotation.nowarn
+
 /** Issue #168 — a reply whose payload is absent must produce a clean failure, not an exception.
   *
   * `stringBodyPreparer`, `bytesBodyPreparer` and `jsonPathPreparer` read `msg.value.length` unguarded. `msg.value` is copied
@@ -19,6 +21,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
   * empty reply and fail on a tombstone, because "the service sent nothing" and "the service sent an empty string" are different
   * findings.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaMessagePreparerSpec extends munit.FunSuite {
 
   private val config      = GatlingConfiguration.loadForTest()

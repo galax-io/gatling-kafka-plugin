@@ -22,6 +22,7 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 import scala.reflect.ClassTag
 
@@ -30,6 +31,7 @@ import scala.reflect.ClassTag
   * No Kafka is involved: the subject is what `sendRequest` returns and which key and value bytes it sends. String and
   * non-string keys and values are separate cases because only the former go through Gatling's expression language.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaActionSpec extends munit.FunSuite {
 
   private val OuterAndCause = "SerializationException: outer (caused by RuntimeException: root)"

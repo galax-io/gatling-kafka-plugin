@@ -25,6 +25,7 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import scala.annotation.nowarn
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.jdk.CollectionConverters._
 
@@ -46,6 +47,7 @@ import scala.jdk.CollectionConverters._
   * message. Nothing consumes the request topic, so the only record on the reply topic is the tombstone published below — which
   * is the shape a compacted topic produces and a service answering "this entity is gone" sends.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class UncorrelatableReplyReportingSpec extends munit.FunSuite with TestContainerForAll with StrictLogging {
 
   override val containerDef: ConfluentKafkaContainer.Def = ConfluentKafkaContainer.Def()

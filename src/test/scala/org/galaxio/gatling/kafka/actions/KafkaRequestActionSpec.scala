@@ -22,6 +22,7 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
 
 /** A publish that waits for no reply ends exactly once: one entry in the report and one step forward for the virtual user,
@@ -30,6 +31,7 @@ import scala.concurrent.duration.DurationInt
   * The producer that throws is a real one, closed before use. A controlled sender stands in only where the subject is how the
   * action combines signals, which a producer cannot be made to order. Refusals that need a broker are in `RequestOutcomeSpec`.
   */
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaRequestActionSpec extends munit.FunSuite {
 
   private type OnSuccess = RecordMetadata => Unit

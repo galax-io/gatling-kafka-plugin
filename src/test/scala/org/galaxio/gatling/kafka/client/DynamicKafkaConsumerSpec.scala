@@ -2,8 +2,10 @@ package org.galaxio.gatling.kafka.client
 
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.{CompletableFuture, CopyOnWriteArrayList, ExecutionException, TimeUnit}
+import scala.annotation.nowarn
 import scala.jdk.CollectionConverters._
 
+@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class DynamicKafkaConsumerSpec extends munit.FunSuite {
 
   private def newConsumer(): DynamicKafkaConsumer[Array[Byte], Array[Byte]] =

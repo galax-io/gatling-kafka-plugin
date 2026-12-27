@@ -24,6 +24,10 @@ import scala.jdk.CollectionConverters._
   *
   * Contract E1 of `specs/005-classpath-dependency-shedding/contracts/dsl-entry-points.md`.
   */
+@deprecated(
+  "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
+  since = "2.4.0",
+)
 object ConfluentSerdes {
 
   /** A fresh serde for generic Avro records, resolving schemas through the Schema Registry client configured on the surrounding
