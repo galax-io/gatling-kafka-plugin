@@ -18,6 +18,9 @@ val scalaV = "2.13.18"
   * The one suppression allowed is for this plugin's own deprecated API, which its code and tests keep using until 3.0.0:
   * `@nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")` on the type that uses it. The origin filter keeps a
   * deprecated call into any other library fatal, and `nowarn` below makes a suppression that suppresses nothing fatal too.
+  *
+  * One gap comes with the language: scalac reports no deprecation at all inside a definition that is itself deprecated, so a
+  * deprecated call into another library goes unseen in the bodies of the types deprecated for 3.0.0.
   */
 val strictScalacOptions = Seq(
   "-encoding",

@@ -12,7 +12,6 @@ import io.gatling.javaapi.core.CheckBuilder.CheckType;
  *     Codec and reply checks.
  */
 @Deprecated(since = "2.4.0", forRemoval = true)
-@SuppressWarnings("removal")
 public enum KafkaCheckType implements CheckType {
     Simple
 }

@@ -164,7 +164,7 @@ Since `2.4.0` compilers warn about the parts of the API that `3.0.0` will replac
 If your build treats warnings as errors, silence them:
 
 - **Scala**, in `build.sbt`: `scalacOptions += "-Wconf:cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*:s"`
-- **Java**, as a `javac` option: `-Xlint:-removal`
+- **Java**, as a `javac` option: `-Xlint:-removal`. If you also turn on deprecation warnings, for example with `-Xlint:all`, add `-Xlint:-deprecation`
 - **Kotlin**, as the first line of the file: `@file:Suppress("DEPRECATION")`
 
 What replaces what is in the [Migration Guide Reference](docs/reference/migration.md#upgrading-to-240).

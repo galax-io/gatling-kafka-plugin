@@ -28,9 +28,9 @@ Nothing changes in how simulations run, and no signature changes. Compilers now 
 
 | Used today | In `3.0.0` |
 |---|---|
-| Scala protocol settings: `producerSettings`, `properties`, `consumeSettings`, `timeout`, `withDefaultTimeout`, `matchByValue`, `matchByMessage` | `kafka.brokers(...)`, `.security(...)`, `.schemaRegistry(...)` and new correlation and reply deadline settings |
-| Scala requests: `topic`, `send`, `requestReply`, `requestTopic`, `replyTopic` | `kafka("...").produce(...)`, `.call(...)`, `.expect(...)` and `kafka.mark(...)` |
-| Scala serdes and checks: `serdeClass`, `avroSerde`, `serdeAvro4s`, `ConfluentSerdes`, `avroBody`, `simpleCheck`, `check` on a request-reply | `Codec.*` and new reply checks |
+| Scala protocol settings: `producerSettings`, `properties`, `consumeSettings`, `timeout`, `withDefaultTimeout`, `matchByValue`, `matchByMessage`. Types: `KafkaProtocolBuilder` and its steps, `KafkaProtocol`, `KafkaComponents`, `KafkaMatcher` and its implementations | `kafka.brokers(...)`, `.security(...)`, `.schemaRegistry(...)` and new correlation and reply deadline settings |
+| Scala requests: `topic`, `send`, `requestReply`, `requestTopic`, `replyTopic`. Types: `KafkaRequestBuilderBase` and its steps, `KafkaRequestBuilder`, `KafkaAttributes`, `KafkaProtocolMessage`, `KafkaRequestActionBuilder`, `KafkaRequestReplyActionBuilder` | `kafka("...").produce(...)`, `.call(...)`, `.expect(...)` and `kafka.mark(...)` |
+| Scala serdes and checks: `serdeClass`, `avroSerde`, `serdeAvro4s`, `ConfluentSerdes`, `avroBody`, `AvroBodyCheckBuilder`, `simpleCheck`, `check` on a request-reply | `Codec.*` and new reply checks |
 | Transport classes: `KafkaSender`, `DynamicKafkaConsumer`, `KafkaMessageTracker`, `KafkaMessageTrackerPool` | `ProducerDispatch` and `TopicIntake` |
 | Java and Kotlin: every type in `org.galaxio.gatling.kafka.javaapi` | A new immutable API. `KafkaDsl` and `KafkaProtocolBuilder` keep their names, but not their methods |
 
@@ -50,6 +50,12 @@ scalacOptions += "-Wconf:cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\
 
 ```text
 -Xlint:-removal
+```
+
+A few Java methods take a Scala type of the plugin, such as `KafkaProtocolMessage`. Java reports those types as deprecated, not as marked for removal, and only if deprecation warnings are on, for example with `-Xlint:all`. In that case add:
+
+```text
+-Xlint:-deprecation
 ```
 
 **Kotlin**, as the first line of the simulation file. It silences every deprecation warning in the file. `@Suppress` on a class does not cover its imports:

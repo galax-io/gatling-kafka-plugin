@@ -19,6 +19,8 @@ import scala.concurrent.duration.DurationInt
   *
   * Each use has a suppression of its own, and the build fails on a suppression that suppresses nothing. So this file stops
   * compiling as soon as one of these uses gives no warning. Nothing here is ever run.
+  *
+  * The matchers are named through `KafkaProtocol`, which warns by itself; `DeprecationSpec` checks their own deprecation.
   */
 object DeprecatedApiCompileOnly {
 

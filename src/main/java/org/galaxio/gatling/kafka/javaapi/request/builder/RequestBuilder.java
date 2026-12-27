@@ -13,7 +13,6 @@ import io.gatling.javaapi.core.ActionBuilder;
  *     Codec and reply checks.
  */
 @Deprecated(since = "2.4.0", forRemoval = true)
-@SuppressWarnings("removal")
 public class RequestBuilder<K, V> implements ActionBuilder {
 
     private final org.galaxio.gatling.kafka.request.builder.KafkaRequestBuilder<K, V> wrapped;

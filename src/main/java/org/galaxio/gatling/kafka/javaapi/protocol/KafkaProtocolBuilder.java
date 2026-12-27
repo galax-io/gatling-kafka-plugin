@@ -12,7 +12,6 @@ import scala.Function1;
  *     replaced by a new immutable API.
  */
 @Deprecated(since = "2.4.0", forRemoval = true)
-@SuppressWarnings("removal")
 public class KafkaProtocolBuilder implements ProtocolBuilder {
 
     private final org.galaxio.gatling.kafka.protocol.KafkaProtocolBuilder wrapped;

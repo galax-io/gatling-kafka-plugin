@@ -83,6 +83,10 @@ case class KafkaRequestBuilderBase(requestName: Expression[String]) {
   )
   def requestReply: ReqRepBase.type = ReqRepBase
 
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
+    since = "2.4.0",
+  )
   object ReqRepBase {
     @deprecated(
       "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka(\"...\").produce(...), .call(...), .expect(...) and kafka.mark(...). See the Migration Guide.",
