@@ -137,7 +137,7 @@ Builds a keyless produce-only request.
 
 - **Signature**: `def send[V: Serde: ClassTag](value: Expression[V]): KafkaRequestBuilder[Nothing, V]`
 - **Parameters**:
-  - `value` — payload expression. When `V` is `String`, Gatling EL interpolation is applied to the resolved string.
+  - `value` — payload expression. When `V` is `String`, a string handed to the method is compiled once as a Gatling EL expression; what a function or the session yields is sent as it is, even if it holds `#{...}`.
 - **Returns**: `KafkaRequestBuilder[Nothing, V]`
 - **Defaults**: `key = None`, `headers = None`, `keySerde = None`.
 - **Errors**: If the value serializer throws (or cannot be instantiated), the request fails before send with `<ExceptionType>: <message>` (with `(caused by ...)` when wrapped).
@@ -148,8 +148,8 @@ Builds a keyed produce-only request.
 
 - **Signature**: `def send[K: Serde: ClassTag, V: Serde: ClassTag](key: Expression[K], value: Expression[V], headers: Expression[Headers] = List.empty[Header]): KafkaRequestBuilder[K, V]`
 - **Parameters**:
-  - `key` — key expression (a `null` result skips key serialization and publishes without a key; Gatling EL interpolation applies when `K` is `String`).
-  - `value` — value expression (Gatling EL interpolation applies when `V` is `String`).
+  - `key` — key expression (a `null` result skips key serialization and publishes without a key). When `K` is `String`, a string handed to the method is compiled once as a Gatling EL expression; what a function or the session yields is sent as it is.
+  - `value` — value expression. When `V` is `String`, a string handed to the method is compiled once as a Gatling EL expression; what a function or the session yields is sent as it is.
   - `headers` — Kafka headers expression; defaults to an empty header list.
 - **Returns**: `KafkaRequestBuilder[K, V]`
 - **Errors**: If a key or value serializer throws (or cannot be instantiated), the request fails before send with `<ExceptionType>: <message>` (with `(caused by ...)` when wrapped).
@@ -186,8 +186,8 @@ Builds a request-reply action builder.
 
 - **Signature**: `def send[K: Serde: ClassTag, V: Serde: ClassTag](key: Expression[K], payload: Expression[V], headers: Expression[Headers] = List.empty[Header].expressionSuccess): KafkaRequestReplyActionBuilder[K, V]`
 - **Parameters**:
-  - `key` — key expression (a `null` result skips key serialization and publishes without a key; Gatling EL interpolation applies when `K` is `String`).
-  - `payload` — value expression (Gatling EL interpolation applies when `V` is `String`).
+  - `key` — key expression (a `null` result skips key serialization and publishes without a key). When `K` is `String`, a string handed to the method is compiled once as a Gatling EL expression; what a function or the session yields is sent as it is.
+  - `payload` — value expression. When `V` is `String`, a string handed to the method is compiled once as a Gatling EL expression; what a function or the session yields is sent as it is.
   - `headers` — Kafka headers expression; defaults to empty `Headers`.
 - **Returns**: `KafkaRequestReplyActionBuilder[K, V]`
 - **Errors**:

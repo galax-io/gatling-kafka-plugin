@@ -12,7 +12,7 @@ import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.session.Session
 import io.gatling.core.stats.{LoggedResponse, RecordingStatsEngine}
 import org.apache.kafka.clients.admin.{AdminClient, AdminClientConfig, NewTopic, OffsetSpec}
-import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.consumer.{ConsumerConfig, KafkaConsumer}
 import org.apache.kafka.clients.producer.ProducerConfig
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.errors.RetriableException
@@ -26,6 +26,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 import org.testcontainers.utility.DockerImageName
 
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.{
   AbstractExecutorService,
@@ -232,6 +233,22 @@ private[integration] trait LifecycleHarness extends TestContainerForAll { self: 
     var met      = condition
     while (!met && System.nanoTime() < deadline) { Thread.sleep(10); met = condition }
     assert(met, s"not within $within: $what")
+  }
+
+  /** Every key and value on partition 0 of the topic, as published. */
+  protected def published(bootstrap: String, topic: String): Vector[(Array[Byte], Array[Byte])] = {
+    val consumer  = new KafkaConsumer[Array[Byte], Array[Byte]](consumerSettings(bootstrap, uniqueGroup()).asJava)
+    val partition = new TopicPartition(topic, 0)
+    try {
+      consumer.assign(List(partition).asJava)
+      consumer.seekToBeginning(List(partition).asJava)
+      val end      = consumer.endOffsets(List(partition).asJava).get(partition).longValue()
+      val deadline = System.nanoTime() + 30.seconds.toNanos
+      val records  = Vector.newBuilder[(Array[Byte], Array[Byte])]
+      while (consumer.position(partition) < end && System.nanoTime() < deadline)
+        consumer.poll(Duration.ofMillis(200)).asScala.foreach(r => records += r.key() -> r.value())
+      records.result()
+    } finally consumer.close()
   }
 
   protected def produce(sender: KafkaSender, topic: String, key: String, value: String): Unit = {

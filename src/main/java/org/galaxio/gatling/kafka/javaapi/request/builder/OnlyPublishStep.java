@@ -5,6 +5,9 @@ import static io.gatling.javaapi.core.internal.Expressions.toStaticValueExpressi
 
 import static org.galaxio.gatling.kafka.javaapi.KafkaDsl.*;
 
+import io.gatling.commons.validation.Validation;
+import io.gatling.core.session.Session;
+
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.Serdes;
@@ -13,6 +16,7 @@ import org.galaxio.gatling.kafka.javaapi.request.expressions.ExpressionBuilder;
 import org.galaxio.gatling.kafka.javaapi.request.expressions.JExpression;
 import org.galaxio.gatling.kafka.request.builder.KafkaRequestBuilderBase;
 
+import scala.Function1;
 import scala.reflect.ClassTag;
 
 import java.nio.ByteBuffer;
@@ -336,7 +340,7 @@ public class OnlyPublishStep {
         var res =
                 (Object)
                         wrapped.send(
-                                toStaticValueExpression(payload),
+                                expressionOf(payload, vClass),
                                 Serdes.serdeFrom(vClass),
                                 ClassTag.apply(vClass));
         return new RequestBuilder<>(
@@ -350,7 +354,7 @@ public class OnlyPublishStep {
                 (Object)
                         wrapped.send(
                                 null,
-                                toStaticValueExpression(payload),
+                                expressionOf(payload, vClass),
                                 toStaticValueExpression(headers),
                                 Serdes.serdeFrom(String.class),
                                 ClassTag.apply(String.class),
@@ -378,5 +382,13 @@ public class OnlyPublishStep {
 
     public RequestBuilder<String, Double> send(String string, double v) {
         return send(stringExp(string), doubleExp(v));
+    }
+
+    /** A value handed over with its class: a string is an expression, anything else is itself. */
+    @SuppressWarnings("unchecked")
+    static <T> Function1<Session, Validation<T>> expressionOf(T value, Class<T> type) {
+        return type == String.class
+                ? ((ExpressionBuilder<T>) stringExp((String) value)).gatlingExpression()
+                : toStaticValueExpression(value);
     }
 }

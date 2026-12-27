@@ -5,12 +5,11 @@ import io.confluent.kafka.schemaregistry.avro.AvroSchema
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient
 import io.gatling.commons.stats.{OK, Status}
 import io.gatling.commons.validation._
+import io.gatling.core.session.el._
 import io.gatling.core.session.{Expression, Session}
 import io.netty.channel.DefaultEventLoop
 import org.apache.avro.{Schema, SchemaBuilder}
 import org.apache.avro.generic.{GenericData, GenericRecord}
-import org.apache.kafka.clients.consumer.KafkaConsumer
-import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.{Serde, Serdes}
 import org.galaxio.gatling.kafka.CapturingAction
 import org.galaxio.gatling.kafka.actions.{KafkaRequestAction, KafkaRequestReplyAction}
@@ -22,7 +21,6 @@ import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.containers.{GenericContainer, Network}
 import org.testcontainers.utility.DockerImageName
 
-import java.time.Duration
 import java.util.concurrent.TimeUnit
 import scala.annotation.nowarn
 import scala.concurrent.duration.DurationInt
@@ -138,21 +136,6 @@ class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
     val requestReply = new KafkaRequestReplyAction[K, V](components, attributes("ask"), run.coreComponents, next, None)
   }
 
-  private def published(bootstrap: String, topic: String): Vector[(Array[Byte], Array[Byte])] = {
-    val consumer  = new KafkaConsumer[Array[Byte], Array[Byte]](consumerSettings(bootstrap, uniqueGroup()).asJava)
-    val partition = new TopicPartition(topic, 0)
-    try {
-      consumer.assign(List(partition).asJava)
-      consumer.seekToBeginning(List(partition).asJava)
-      val end      = consumer.endOffsets(List(partition).asJava).get(partition).longValue()
-      val deadline = System.nanoTime() + 30.seconds.toNanos
-      val records  = Vector.newBuilder[(Array[Byte], Array[Byte])]
-      while (consumer.position(partition) < end && System.nanoTime() < deadline)
-        consumer.poll(Duration.ofMillis(200)).asScala.foreach(r => records += r.key() -> r.value())
-      records.result()
-    } finally consumer.close()
-  }
-
   test("an Avro key and an Avro value are each found under their own subject") {
     withContainers { kafka =>
       withRun(kafka, "both") { run =>
@@ -183,7 +166,7 @@ class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
       withRun(kafka, "string-key") { run =>
         register(s"${run.requestTopic}-value", valueSchema)
         val serde      = registrySerde()
-        val key        = ((_: Session) => "#{id}".success): Expression[String]
+        val key        = "#{id}".el[String]
         val requesting = new Requesting(run, run.requestTopic, key -> Serdes.String(), avroValue -> serde)
 
         assertEquals(requesting.publish.sendRequest(sessionOf("one")), ().success)
@@ -224,7 +207,7 @@ class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
       withRun(kafka, "unknown") { run =>
         val before      = subjects
         val serde       = registrySerde()
-        val key         = ((_: Session) => "#{id}".success): Expression[String]
+        val key         = "#{id}".el[String]
         val avroKeyed   = new Requesting(run, run.requestTopic, avroKey -> serde, avroValue -> serde)
         val stringKeyed = new Requesting(run, run.requestTopic, key -> Serdes.String(), avroValue -> serde)
 
@@ -243,7 +226,7 @@ class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
     withContainers { kafka =>
       withRun(kafka, "spaced") { run =>
         register(s"${run.requestTopic}-value", valueSchema)
-        val key        = ((_: Session) => "#{id}".success): Expression[String]
+        val key        = "#{id}".el[String]
         val serde      = registrySerde(s" $url , $url ,")
         val requesting = new Requesting(run, run.requestTopic, key -> Serdes.String(), avroValue -> serde)
 
