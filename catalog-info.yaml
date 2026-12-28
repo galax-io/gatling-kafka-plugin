@@ -8,6 +8,7 @@ metadata:
     galaxio.io/uses.gatling-picatinny: "process: CI calls its reusable workflow sbt-upgrade-parity"
     galaxio.io/uses.sbt-schema-registry-plugin: "api: sbt plugin in the build; Avro schemas for Schema Registry"
     galaxio.io/plans.docker-images: "runtime: CI runs the example simulations in the Gatling runtime image"
+    galaxio.io/uses.demo-repository: "ci: its simulations check every commit of main before a release"
     galaxio.io/uses.spec-kit-galaxio-bootstrap: "process: created from the template, takes process updates via copier update"
 spec:
   type: library
@@ -16,4 +17,5 @@ spec:
   dependsOn:
     - component:default/gatling-picatinny
     - component:default/sbt-schema-registry-plugin
+    - component:default/demo-repository
     - component:default/spec-kit-galaxio-bootstrap
