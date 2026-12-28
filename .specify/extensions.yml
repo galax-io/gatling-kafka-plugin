@@ -5,6 +5,7 @@ installed:
 - git
 - harness
 - spectest
+- tdd
 - worktrees
 settings:
   auto_execute_hooks: true
@@ -28,7 +29,7 @@ hooks:
     condition: null
   - extension: worktrees
     command: speckit.worktrees.create
-    enabled: true
+    enabled: false
     optional: false
     priority: 10
     prompt: Execute speckit.worktrees.create?
@@ -79,7 +80,7 @@ hooks:
   before_specify:
   - extension: git
     command: speckit.git.feature
-    enabled: true
+    enabled: false
     optional: false
     priority: 10
     prompt: Execute speckit.git.feature?
@@ -120,6 +121,17 @@ hooks:
     priority: 10
     prompt: Commit outstanding changes before implementation?
     description: Auto-commit before implementation
+    condition: null
+  - extension: tdd
+    command: speckit.tdd.run
+    enabled: false
+    optional: false
+    priority: 10
+    prompt: Drive the behavioral tasks through the red-green-refactor loop first?
+    description: Run the loop over every behavior on the feature's tdd/test-list.md,
+      one failing test at a time with the red recorded, ticking the tasks each behavior
+      completes so /speckit.implement then covers only the work that is not a behavior
+      change
     condition: null
   before_checklist:
   - extension: git
@@ -175,6 +187,15 @@ hooks:
     prompt: Commit task changes?
     description: Auto-commit after task generation
     condition: null
+  - extension: tdd
+    command: speckit.tdd.plan
+    enabled: true
+    optional: true
+    priority: 10
+    prompt: Derive the TDD test list and make the test tasks in tasks.md mandatory?
+    description: Generate specs/<feature>/tdd/test-list.md from spec.md and plan.md,
+      then reorder tasks.md so every behavior has a failing test before its implementation
+    condition: null
   after_implement:
   - extension: git
     command: speckit.git.commit
@@ -199,6 +220,15 @@ hooks:
     priority: 10
     prompt: Generate a changelog entry for this change?
     description: Offer to generate changelog entry after implementation
+    condition: null
+  - extension: tdd
+    command: speckit.tdd.verify
+    enabled: true
+    optional: true
+    priority: 10
+    prompt: Audit TDD discipline and test strength for this feature?
+    description: 'Write specs/<feature>/tdd/verification.md: test-first evidence,
+      test-smell rubric, mutation results, and acceptance-criteria coverage'
     condition: null
   after_checklist:
   - extension: git
@@ -226,4 +256,16 @@ hooks:
     priority: 10
     prompt: Commit after syncing issues?
     description: Auto-commit after tasks-to-issues conversion
+    condition: null
+  after_converge:
+  - extension: tdd
+    command: speckit.tdd.plan
+    enabled: true
+    optional: true
+    priority: 10
+    prompt: Add the new converge tasks to the TDD test list so they get a failing
+      test first?
+    description: 'Re-run the plan on the existing test list: give each new behavioral
+      task from /speckit.converge a behavior id and a test task before it, and keep
+      every existing id, state, and cycle-log entry'
     condition: null
