@@ -16,6 +16,17 @@
       ],
       "packageNameTemplate": "org.galaxio:{{{depName}}}_sbt2_3",
       "datasourceTemplate": "maven"
+    },
+    {
+      "customType": "regex",
+      "description": "The image an agent builds this repository in.",
+      "managerFilePatterns": [
+        ".ai-sdlc/verification.yaml"
+      ],
+      "matchStrings": [
+        "image: (?<depName>galaxioteam/gatling-sbt-builder):(?<currentValue>\\d+-\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }
