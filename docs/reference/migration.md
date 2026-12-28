@@ -143,7 +143,7 @@ In Scala, `kafka`, `Predef` and the implicit serdes of plain types such as `Stri
 
 #### Silencing the Warnings
 
-You need this if your build treats warnings as errors. Each setting covers a whole build or a whole file.
+You need this if your build treats warnings as errors. Each setting covers a whole build, a whole file or, for the Java annotation, a class.
 
 **Scala**, in `build.sbt`. Only the warnings about this plugin are silenced:
 
@@ -151,7 +151,7 @@ You need this if your build treats warnings as errors. Each setting covers a who
 scalacOptions += "-Wconf:cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*:s"
 ```
 
-**Java**, as a `javac` option. It silences every removal warning, not only those about this plugin. `@SuppressWarnings("removal")` on a class does not cover its `import static` of `KafkaDsl`:
+**Java**, on the simulation class or as a `javac` option. `@SuppressWarnings("removal")` on a class covers its calls and its `import static` of `KafkaDsl`, whose methods carry the mark instead of the class. The option silences every removal warning of the build, not only those about this plugin:
 
 ```text
 -Xlint:-removal

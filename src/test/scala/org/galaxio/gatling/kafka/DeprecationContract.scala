@@ -26,6 +26,7 @@ object DeprecationContract {
     "Will be replaced in gatling-kafka-plugin 3.0.0 by the new immutable javaapi.KafkaDsl, Codec and reply checks."
   val JavaSameName: String =
     "The class keeps its name in gatling-kafka-plugin 3.0.0, but its methods will be replaced by a new immutable API."
+  val JavaMethod: String   = "Will be replaced in gatling-kafka-plugin 3.0.0 by a new immutable API."
 
   /** Names of the compiled top-level types of `packageName` and the packages below it, read from the plugin's own class
     * directory or jar, so that a type added later is seen without being listed anywhere.
