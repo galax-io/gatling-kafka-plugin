@@ -11,8 +11,9 @@ on:
 permissions:
   contents: read
 
+# A push to main has a group of its own: a release takes the checks of the commit, so the next merge must not cancel them.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -246,3 +247,17 @@ jobs:
     uses: galax-io/gatling-picatinny/.github/workflows/sbt-upgrade-parity.yml@309de00a084ab64748a4cc22f5d0c96971a1711d # v1.31.0
     with:
       mode: library
+
+  # Every simulation of demo-repository on a build of this commit that is published nowhere, with everything else as
+  # released (BCKLG-1657). It needs no other job and is never filtered by changed files: a release takes only the
+  # checks a commit already has. If a failure was accidental, re-run all jobs, not the failed ones alone: those keep the
+  # older revision of demo-repository.
+  candidate:
+    name: Candidate in demo-repository
+    if: github.event_name != 'pull_request' || startsWith(github.base_ref, 'release/')
+    permissions:
+      contents: read
+    uses: galax-io/demo-repository/.github/workflows/candidate.yml@main
+    with:
+      repository: gatling-kafka-plugin
+      commit: ${{ github.sha }}

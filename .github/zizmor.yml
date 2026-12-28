@@ -9,3 +9,9 @@ rules:
   superfluous-actions:
     ignore:
       - release.yml
+  unpinned-uses:
+    config:
+      policies:
+        # The plugin is checked in the demo-repository of today; the call gets no secrets and may only read.
+        galax-io/demo-repository/.github/workflows/candidate.yml: ref-pin
+        "*": hash-pin
