@@ -16,8 +16,8 @@ import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
 import java.util.concurrent.atomic.AtomicLong
 import scala.annotation.nowarn
 import scala.reflect.ClassTag
-import scala.util.{Failure, Success, Try}
 import scala.util.control.NonFatal
+import scala.util.{Failure, Success, Try}
 
 private object KafkaRequestReplyAction {
 

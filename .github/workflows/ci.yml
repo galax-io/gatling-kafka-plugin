@@ -84,7 +84,7 @@ jobs:
             if [[ "$fail_open" == "true" ]]; then
               runtime="true"
             else
-              if has_changes src/ examples/ project/ ':(top,glob)*.sbt' .scalafmt.conf .sbtopts docker-compose.kafka.yml .github/workflows/ci.yml .github/actions/; then
+              if has_changes src/ examples/ project/ ':(top,glob)*.sbt' .scalafmt.conf .scalafix.conf .scalafix-test.conf .sbtopts docker-compose.kafka.yml .github/workflows/ci.yml .github/actions/; then
                 runtime="true"
               fi
             fi
@@ -92,6 +92,31 @@ jobs:
 
           echo "runtime=${runtime}" >> "$GITHUB_OUTPUT"
           echo "Scope: runtime=${runtime}"
+
+  lint:
+    name: Lint (scalafix)
+    needs: [changes]
+    if: needs.changes.outputs.runtime == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: sbt
+      - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895 # v1.6.1
+        with:
+          disk-cache: false # FR-007: never restore the sbt 2 task cache
+      - name: Cache Coursier
+        uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
+      - name: Scalafix Check
+        run: sbt "scalafixAll --check"
 
   test:
     name: Lint, Compile & Test

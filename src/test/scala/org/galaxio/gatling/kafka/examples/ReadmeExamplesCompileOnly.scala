@@ -7,6 +7,7 @@ import org.apache.kafka.clients.producer.ProducerConfig
 import org.galaxio.gatling.kafka.Predef._
 import org.galaxio.gatling.kafka.avro4s._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol
+import org.galaxio.gatling.kafka.protocol.KafkaProtocolBuilder
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import scala.annotation.nowarn
@@ -20,7 +21,7 @@ object ReadmeExamplesCompileOnly {
     ProducerConfig.ACKS_CONFIG              -> "1",
   )
 
-  val requestReplyProtocolBuilder = kafka
+  val requestReplyProtocolBuilder: KafkaProtocolBuilder = kafka
     .producerSettings(
       ProducerConfig.BOOTSTRAP_SERVERS_CONFIG -> "localhost:9092",
       ProducerConfig.ACKS_CONFIG              -> "1",

@@ -42,6 +42,10 @@ The test strategy is the constitution's Principles II and IV; this is what each 
 - `examples/kotlin` pins Gradle 8.12 in its wrapper because `io.gatling.gradle` 3.13.5.4, the release matching Gatling 3.13.5, cannot configure on Gradle 9. Bump the wrapper and the plugin together or not at all.
 - On sbt 2 `sbt test` is incremental (`testQuick`): it runs what its cache does not already hold as passed, so a success can mean that no test ran. CI restores no sbt task cache.
 
+## Code Style
+
+Read [`CODESTYLE.md`](CODESTYLE.md) before you write or review Scala.
+
 ## Boundaries
 
 **Always:** preserve backward compat for published public APIs and any downstream consumers. `build.sbt` + `project/` = dependency truth, `.github/workflows/` = CI/release truth. Prefer small, clear, backward-compatible changes unless the task requires otherwise. Prefer a real broker, Testcontainers or the Compose stack, to validate Kafka behaviour.

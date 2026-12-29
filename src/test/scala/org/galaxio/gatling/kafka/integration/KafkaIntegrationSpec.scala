@@ -1,7 +1,7 @@
 package org.galaxio.gatling.kafka.integration
 
-import com.dimafeng.testcontainers.{ConfluentKafkaContainer, ContainerDef}
 import com.dimafeng.testcontainers.munit.TestContainerForAll
+import com.dimafeng.testcontainers.{ConfluentKafkaContainer, ContainerDef}
 import org.apache.kafka.clients.admin.{AdminClient, AdminClientConfig, NewTopic}
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.producer.ProducerConfig

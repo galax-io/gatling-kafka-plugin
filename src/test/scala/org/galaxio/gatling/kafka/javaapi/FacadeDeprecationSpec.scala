@@ -1,11 +1,12 @@
 package org.galaxio.gatling.kafka.javaapi
 
+import org.galaxio.gatling.kafka.DeprecationContract
+
 import java.io.File
 import java.lang.reflect.Modifier
 import java.net.{URI, URLClassLoader}
 import java.nio.file.{Files, Path, Paths}
 import javax.tools.{Diagnostic, DiagnosticCollector, JavaFileObject, SimpleJavaFileObject, ToolProvider}
-import org.galaxio.gatling.kafka.DeprecationContract
 import scala.jdk.CollectionConverters._
 
 /** The 2.x Java facade is replaced as a whole in 3.0.0: every public type of it says so, to javac and in its documentation.

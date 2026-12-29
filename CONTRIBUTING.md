@@ -40,6 +40,15 @@ mvn -f examples/java/pom.xml spotless:apply
 (cd examples/kotlin && ./gradlew spotlessApply)
 ```
 
+## Lint
+
+Scalafix, with the rules in [`CODESTYLE.md`](CODESTYLE.md):
+
+```bash
+sbt "scalafixAll --check"
+sbt scalafixAll scalafmtAll # applies the fixes
+```
+
 ## Running Tests and Examples
 
 Compile and run unit and Testcontainers integration tests (no Compose stack needed, requires Docker):

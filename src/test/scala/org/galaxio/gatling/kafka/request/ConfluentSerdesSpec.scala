@@ -1,7 +1,7 @@
 package org.galaxio.gatling.kafka.request
 
-import org.apache.avro.{Schema, SchemaBuilder}
 import org.apache.avro.generic.{GenericData, GenericRecord}
+import org.apache.avro.{Schema, SchemaBuilder}
 
 import java.util.concurrent.{Callable, Executors}
 import scala.annotation.nowarn

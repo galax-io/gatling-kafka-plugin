@@ -8,18 +8,19 @@ import java.util.UUID
 
 trait KafkaSerdesImplicits {
   implicit def stringSerde: Serde[String]                             = JSerdes.String()
-  implicit def longSerde: Serde[Long]                                 = JSerdes.Long().asInstanceOf[Serde[Long]]
+  implicit def longSerde: Serde[Long]                                 = JSerdes.Long().asInstanceOf[Serde[Long]]   // scalafix:ok DisableSyntax.asInstanceOf
   implicit def javaLongSerde: Serde[java.lang.Long]                   = JSerdes.Long()
   implicit def byteArraySerde: Serde[Array[Byte]]                     = JSerdes.ByteArray()
   implicit def bytesSerde: Serde[org.apache.kafka.common.utils.Bytes] = JSerdes.Bytes()
   implicit def byteBufferSerde: Serde[ByteBuffer]                     = JSerdes.ByteBuffer()
-  implicit def shortSerde: Serde[Short]                               = JSerdes.Short().asInstanceOf[Serde[Short]]
+  implicit def shortSerde: Serde[Short]                               = JSerdes.Short().asInstanceOf[Serde[Short]] // scalafix:ok DisableSyntax.asInstanceOf
   implicit def javaShortSerde: Serde[java.lang.Short]                 = JSerdes.Short()
-  implicit def floatSerde: Serde[Float]                               = JSerdes.Float().asInstanceOf[Serde[Float]]
+  implicit def floatSerde: Serde[Float]                               = JSerdes.Float().asInstanceOf[Serde[Float]] // scalafix:ok DisableSyntax.asInstanceOf
   implicit def javaFloatSerde: Serde[java.lang.Float]                 = JSerdes.Float()
-  implicit def doubleSerde: Serde[Double]                             = JSerdes.Double().asInstanceOf[Serde[Double]]
+  implicit def doubleSerde: Serde[Double]                             =
+    JSerdes.Double().asInstanceOf[Serde[Double]] // scalafix:ok DisableSyntax.asInstanceOf
   implicit def javaDoubleSerde: Serde[java.lang.Double]               = JSerdes.Double()
-  implicit def intSerde: Serde[Int]                                   = JSerdes.Integer().asInstanceOf[Serde[Int]]
+  implicit def intSerde: Serde[Int]                                   = JSerdes.Integer().asInstanceOf[Serde[Int]] // scalafix:ok DisableSyntax.asInstanceOf
   implicit def javaIntegerSerde: Serde[java.lang.Integer]             = JSerdes.Integer()
   implicit def uuidSerde: Serde[UUID]                                 = JSerdes.UUID()
 

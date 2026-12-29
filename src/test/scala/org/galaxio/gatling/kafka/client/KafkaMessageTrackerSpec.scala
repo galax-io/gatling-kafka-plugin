@@ -7,6 +7,7 @@ import io.gatling.core.action.Action
 import io.gatling.core.actor.{Actor, ActorSystem, Behavior}
 import io.gatling.core.session.{GroupedSession, Session}
 import io.gatling.core.stats.RecordingStatsEngine
+import org.galaxio.gatling.kafka.CheckYielding
 import org.galaxio.gatling.kafka.client.KafkaMessageTracker.{
   ConsumerFailure,
   MessageConsumed,
@@ -16,11 +17,9 @@ import org.galaxio.gatling.kafka.client.KafkaMessageTracker.{
 }
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaValueMatcher}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
-import org.galaxio.gatling.kafka.CheckYielding
 
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
-
 import scala.annotation.nowarn
 
 @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")

@@ -8,8 +8,8 @@ import io.gatling.commons.validation._
 import io.gatling.core.session.el._
 import io.gatling.core.session.{Expression, Session}
 import io.netty.channel.DefaultEventLoop
-import org.apache.avro.{Schema, SchemaBuilder}
 import org.apache.avro.generic.{GenericData, GenericRecord}
+import org.apache.avro.{Schema, SchemaBuilder}
 import org.apache.kafka.common.serialization.{Serde, Serdes}
 import org.galaxio.gatling.kafka.CapturingAction
 import org.galaxio.gatling.kafka.actions.{KafkaRequestAction, KafkaRequestReplyAction}

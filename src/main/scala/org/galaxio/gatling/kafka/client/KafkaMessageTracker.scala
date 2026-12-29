@@ -8,15 +8,15 @@ import io.gatling.core.actor.{Actor, Behavior, Cancellable}
 import io.gatling.core.check.Check
 import io.gatling.core.session.Session
 import io.gatling.core.stats.StatsEngine
-import org.galaxio.gatling.kafka.client.KafkaMessageTracker._
 import org.galaxio.gatling.kafka.actions.KafkaRequestFailureMessages
+import org.galaxio.gatling.kafka.client.KafkaMessageTracker._
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaMatcher
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.{KafkaCheck, KafkaLogging}
 
 import scala.collection.mutable
-import scala.util.control.NonFatal
 import scala.concurrent.duration.DurationInt
+import scala.util.control.NonFatal
 
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
@@ -110,7 +110,7 @@ object KafkaMessageTracker {
   private[client] final case class Stop(reason: String) extends TrackerMessage
 
   /** Package-visible so a spec can drive one scan deterministically, rather than waiting on the scheduler. */
-  private[client] final case object TimeoutScan extends TrackerMessage
+  private[client] case object TimeoutScan extends TrackerMessage
 
   /** Map key for a match id, comparing the bytes themselves.
     *
@@ -167,7 +167,7 @@ class KafkaMessageTracker[K, V](
     * thread shared by the whole simulation, so each leaked scan also cost one wakeup per second for the rest of the run (issue
     * #166).
     */
-  private var periodicTimeoutScan: Option[Cancellable] = None
+  private var periodicTimeoutScan: Option[Cancellable] = None // scalafix:ok DisableSyntax.var
 
   /** Whether this tracker has seen a reply the configured matcher could not read a correlation id from.
     *
@@ -194,10 +194,10 @@ class KafkaMessageTracker[K, V](
     * Plain `var`s: actor state on a single-threaded actor, so no synchronisation. `Long` on the count because the workload this
     * targets is exactly the one that would overflow an `Int`.
     */
-  private var sawUncorrelatableReply: Boolean = false
+  private var sawUncorrelatableReply: Boolean = false // scalafix:ok DisableSyntax.var
 
   /** How many, for the log only. Never reaches a report — see [[sawUncorrelatableReply]]. */
-  private var uncorrelatableReplyCount: Long = 0L
+  private var uncorrelatableReplyCount: Long = 0L // scalafix:ok DisableSyntax.var
 
   private def triggerPeriodicTimeoutScan(): Unit =
     if (periodicTimeoutScan.isEmpty) {
@@ -270,7 +270,7 @@ class KafkaMessageTracker[K, V](
   override def init(): Behavior[TrackerMessage] = {
     // The request is registered here, before it is handed to the producer, so a reply cannot be looked
     // up before the record for it exists (issue #191). The acknowledgement timestamp is not known yet
-    case messageSent: MessagePublished if messageSent.matchId == null =>
+    case messageSent: MessagePublished if Option(messageSent.matchId).isEmpty =>
       // The table cannot hold this safely: `Arrays.equals(null, null)` is true, so two of these would
       // alias each other and re-create issue #167 one key over. The sending side rejects such a request
       // before it gets here, so this is the symmetric guard to the one `MessageConsumed` already has —
@@ -337,7 +337,7 @@ class KafkaMessageTracker[K, V](
     case MessageConsumed(receivedTimestamp, forTransformMessage) =>
       val message = responseTransformer.map(_(forTransformMessage)).getOrElse(forTransformMessage)
       val replyId = messageMatcher.responseMatch(message)
-      if (replyId == null) {
+      if (Option(replyId).isEmpty) {
         // A reply arrived and cannot be placed. Recorded here so the timeout it causes can say so, rather
         // than leaving the run to claim the system under test never answered (issue #228).
         sawUncorrelatableReply = true
@@ -366,7 +366,7 @@ class KafkaMessageTracker[K, V](
         // migration guide recommends it, so warning per reply would put a line on the thread that gates
         // reply throughput for every message of a normal run (issue #167). A null value still deserves a
         // mention: it is what breaks body checks (issue #168).
-        if (message.value == null && logger.underlying.isDebugEnabled) {
+        if (Option(message.value).isEmpty && logger.underlying.isDebugEnabled) {
           logger.debug(" --- received message with null value (tombstone)")
         }
         // Every one of these renders the whole payload, one String per character, and SLF4J's

@@ -23,6 +23,7 @@ import java.util.concurrent.{
 }
 import scala.concurrent.duration.FiniteDuration
 import scala.util.control.NonFatal
+import scala.util.{Failure, Success, Try}
 
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
@@ -81,7 +82,8 @@ final class KafkaMessageTrackerPool(
     * for anything compiled against the current release and would force a major version for what is a bug fix. Internal to the
     * plugin and writable only so integration tests can shorten it — production never assigns it.
     */
-  @volatile private[kafka] var idleGraceMillis: Long = KafkaMessageTrackerPool.defaultIdleGraceMillis
+  @volatile private[kafka] var idleGraceMillis: Long =
+    KafkaMessageTrackerPool.defaultIdleGraceMillis // scalafix:ok DisableSyntax.var
 
   /** A reply channel and its bookkeeping.
     *
@@ -106,7 +108,10 @@ final class KafkaMessageTrackerPool(
   // are never conflated (identityHashCode collisions only affect bucket distribution).
   private class MatcherRef(val matcher: KafkaMatcher) {
     override def hashCode(): Int           = System.identityHashCode(matcher)
-    override def equals(obj: Any): Boolean = obj.isInstanceOf[MatcherRef] && (matcher eq obj.asInstanceOf[MatcherRef].matcher)
+    override def equals(obj: Any): Boolean = obj match {
+      case other: MatcherRef => matcher eq other.matcher
+      case _                 => false
+    }
     override def toString: String          = s"${matcher.getClass.getSimpleName}@${System.identityHashCode(matcher)}"
   }
 
@@ -119,10 +124,10 @@ final class KafkaMessageTrackerPool(
     val channels: ConcurrentHashMap[MatcherRef, TrackerEntry] = new ConcurrentHashMap[MatcherRef, TrackerEntry]()
 
     /** Acquisitions that requested the subscription and have neither registered a tracker nor failed. */
-    var pending: Int = 0
+    var pending: Int = 0 // scalafix:ok DisableSyntax.var
 
     /** Whether the topic ever had a tracker. One that never had stays subscribed when its acquisitions fail. */
-    var tracked: Boolean = false
+    var tracked: Boolean = false // scalafix:ok DisableSyntax.var
   }
 
   private val trackers        = new ConcurrentHashMap[String, TopicEntry]
@@ -278,6 +283,9 @@ final class KafkaMessageTrackerPool(
     * the calling thread: when the reply topic has to be subscribed first, the wait for its assignment happens on the pool's
     * setup executor and `onReady` runs there once the assignment lands. Exactly one of `onReady` and `onFailure` is invoked,
     * once.
+    *
+    * The slow path needs both executors, so they are checked up front: once either is shut down a rejected continuation would
+    * be absorbed by the CompletableFuture that schedules it and never surface, leaving the caller with no outcome at all.
     */
   def acquireTracker(
       producerTopic: String,
@@ -289,17 +297,39 @@ final class KafkaMessageTrackerPool(
       onReady: ActorRef[KafkaMessageTracker.TrackerMessage] => Unit,
       onFailure: Throwable => Unit,
   ): Unit = {
-    val failure = consumerFailure.get()
-    if (failure != null) {
-      onFailure(consumerFailedException(failure))
-      return
+    Option(consumerFailure.get()) match {
+      case Some(failure) => onFailure(consumerFailedException(failure))
+      case None          =>
+        val mRef = new MatcherRef(messageMatcher)
+        retainTracker(consumerTopic, mRef) match {
+          case Some(tracker)                                                       =>
+            // The consumer can fail between the check above and this point, in which case the failure
+            // broadcast has already flushed this tracker and cleared the map. Handing it over anyway would
+            // leave the request to wait out its whole reply timeout instead of failing with the real cause
+            // — the same guard the readiness continuation applies on the slow path.
+            Option(consumerFailure.get()) match {
+              case Some(late) => onFailure(consumerFailedException(late))
+              case None       => deliverReady(consumerTopic, messageMatcher, onReady, onFailure, tracker)
+            }
+          case None if setupExecutor.isShutdown || continuationExecutor.isShutdown =>
+            onFailure(
+              new IllegalStateException(
+                s"Tracker pool is shutting down; cannot start tracking topic '$consumerTopic'",
+              ),
+            )
+          case None                                                                =>
+            startTracker(producerTopic, consumerTopic, messageMatcher, responseTransformer, timeout, mRef)(onReady, onFailure)
+        }
     }
+  }
 
-    val mRef = new MatcherRef(messageMatcher)
-
-    // Fast path: outer computeIfPresent holds the bin lock while we touch the channels, so a concurrent
-    // sweep cannot remove the topic's entry in between.
-    var found: ActorRef[KafkaMessageTracker.TrackerMessage] = null
+  /** Takes one more reference to a tracker that already exists.
+    *
+    * The outer `computeIfPresent` holds the bin lock while the channels are touched, so a concurrent sweep cannot remove the
+    * topic's entry in between.
+    */
+  private def retainTracker(consumerTopic: String, mRef: MatcherRef): Option[ActorRef[KafkaMessageTracker.TrackerMessage]] = {
+    var found = Option.empty[ActorRef[KafkaMessageTracker.TrackerMessage]] // scalafix:ok DisableSyntax.var
     trackers.computeIfPresent(
       consumerTopic,
       (_, topicEntry) => {
@@ -307,93 +337,91 @@ final class KafkaMessageTrackerPool(
           mRef,
           (_, entry) => {
             entry.refCount.incrementAndGet()
-            found = entry.actor
+            found = Some(entry.actor)
             entry
           },
         )
         topicEntry
       },
     )
-    if (found != null) {
-      // The consumer can fail between the check above and this point, in which case the failure
-      // broadcast has already flushed this tracker and cleared the map. Handing it over anyway would
-      // leave the request to wait out its whole reply timeout instead of failing with the real cause
-      // — the same guard the readiness continuation applies on the slow path.
-      val late = consumerFailure.get()
-      if (late != null) onFailure(consumerFailedException(late))
-      else deliverReady(consumerTopic, messageMatcher, onReady, onFailure, found)
-      return
-    }
+    found
+  }
 
-    // Slow path needs both executors. Check up front: once either is shut down a rejected continuation
-    // would be absorbed by the CompletableFuture that schedules it and never surface, leaving the
-    // caller with no outcome at all.
-    if (setupExecutor.isShutdown || continuationExecutor.isShutdown) {
-      onFailure(
-        new IllegalStateException(
-          s"Tracker pool is shutting down; cannot start tracking topic '$consumerTopic'",
-        ),
-      )
-      return
-    }
-
-    // Slow path: request the subscription and let the readiness future carry the wait.
+  /** The slow path of `acquireTracker`: requests the subscription and lets the readiness future carry the wait.
+    *
+    * The pool may be going down, and the setup executor rejects new work once it is shut down. That is reported through
+    * `onFailure`, rather than left to escape into the producer's delivery callback, where it would be swallowed and leave the
+    * virtual user with neither a success nor a failure.
+    */
+  private def startTracker(
+      producerTopic: String,
+      consumerTopic: String,
+      messageMatcher: KafkaMatcher,
+      responseTransformer: Option[KafkaProtocolMessage => KafkaProtocolMessage],
+      timeout: FiniteDuration,
+      mRef: MatcherRef,
+  )(
+      onReady: ActorRef[KafkaMessageTracker.TrackerMessage] => Unit,
+      onFailure: Throwable => Unit,
+  ): Unit = {
     logger.debug(
       "Creating new tracker for topic {} matcher {}, there are currently {} other topic entries",
       consumerTopic,
       mRef,
       trackers.size(),
     )
-    var begun                    = false
-    def fail(e: Throwable): Unit = {
-      if (begun) endFailedAcquisition(consumerTopic)
-      onFailure(e)
-    }
-    try {
-      val readiness   = beginAcquisition(consumerTopic)
-      begun = true
-      val timeoutTask = setupExecutor.schedule(
-        new Runnable {
-          override def run(): Unit = {
-            readiness.completeExceptionally(
-              new RuntimeException(s"Timed out waiting for consumer assignment to topic '$consumerTopic' after $timeout"),
-            )
-          }
-        },
-        timeout.toMillis,
-        TimeUnit.MILLISECONDS,
-      )
 
-      readiness.whenCompleteAsync(
-        (_: Void, error: Throwable) => {
-          timeoutTask.cancel(false)
-          // `error` arrives unwrapped: `readiness` is the plain CompletableFuture returned by
-          // requestTopicSubscription, every completion path calls completeExceptionally with a raw
-          // exception, and this callback is registered on that same future rather than a derived stage.
-          // A CompletionException unwrap used to sit here and could never fire.
-          if (error != null) fail(error)
-          else {
-            // The consumer can have failed between the assignment landing and this continuation
-            // running; registering now would hand back a tracker that already missed the failure
-            // broadcast, and the caller would wait out its whole reply timeout instead.
-            val late = consumerFailure.get()
-            if (late != null) fail(consumerFailedException(late))
-            else {
-              var tracker: ActorRef[KafkaMessageTracker.TrackerMessage] = null
-              try
-                tracker = registerTracker(producerTopic, consumerTopic, messageMatcher, responseTransformer, mRef)
-              catch { case NonFatal(e) => fail(e) }
-              if (tracker != null) deliverReady(consumerTopic, messageMatcher, onReady, onFailure, tracker)
-            }
+    Try(beginAcquisition(consumerTopic)) match {
+      case Failure(e)         => onFailure(e)
+      case Success(readiness) =>
+        def fail(e: Throwable): Unit = {
+          endFailedAcquisition(consumerTopic)
+          onFailure(e)
+        }
+
+        def register(): Unit =
+          // The consumer can have failed between the assignment landing and this continuation
+          // running; registering now would hand back a tracker that already missed the failure
+          // broadcast, and the caller would wait out its whole reply timeout instead.
+          Option(consumerFailure.get()) match {
+            case Some(late) => fail(consumerFailedException(late))
+            case None       =>
+              Try(registerTracker(producerTopic, consumerTopic, messageMatcher, responseTransformer, mRef)) match {
+                case Success(tracker) => deliverReady(consumerTopic, messageMatcher, onReady, onFailure, tracker)
+                case Failure(e)       => fail(e)
+              }
           }
-        },
-        continuationExecutor,
-      )
-    } catch {
-      // The pool is being torn down: the setup executor rejects new work once it is shut down.
-      // Report it, rather than letting it escape into the producer's delivery callback where it
-      // would be swallowed and leave the virtual user with neither a success nor a failure.
-      case NonFatal(e) => fail(e)
+
+        try {
+          val timeoutTask = setupExecutor.schedule(
+            new Runnable {
+              override def run(): Unit = {
+                readiness.completeExceptionally(
+                  new RuntimeException(s"Timed out waiting for consumer assignment to topic '$consumerTopic' after $timeout"),
+                )
+              }
+            },
+            timeout.toMillis,
+            TimeUnit.MILLISECONDS,
+          )
+
+          readiness.whenCompleteAsync(
+            (_: Void, error: Throwable) => {
+              timeoutTask.cancel(false)
+              // `error` arrives unwrapped: `readiness` is the plain CompletableFuture returned by
+              // requestTopicSubscription, every completion path calls completeExceptionally with a raw
+              // exception, and this callback is registered on that same future rather than a derived
+              // stage. A CompletionException unwrap used to sit here and could never fire.
+              Option(error) match {
+                case Some(cause) => fail(cause)
+                case None        => register()
+              }
+            },
+            continuationExecutor,
+          )
+        } catch {
+          case NonFatal(e) => fail(e)
+        }
     }
   }
 
@@ -401,11 +429,11 @@ final class KafkaMessageTrackerPool(
     * ends the acquisition. Requesting only queues work for the consumer, so nothing waits under the lock.
     */
   private def beginAcquisition(consumerTopic: String): CompletableFuture[Void] = {
-    var readiness: CompletableFuture[Void] = null
+    var readiness: CompletableFuture[Void] = null // scalafix:ok DisableSyntax.var
     trackers.compute(
       consumerTopic,
       (_, existing) => {
-        val topicEntry = if (existing != null) existing else new TopicEntry
+        val topicEntry = Option(existing).getOrElse(new TopicEntry)
         readiness = consumer.requestTopicSubscription(consumerTopic)
         topicEntry.pending += 1
         topicEntry
@@ -470,35 +498,36 @@ final class KafkaMessageTrackerPool(
 
     // Atomic insert-or-increment under the outer bin lock so a concurrent
     // sweep cannot remove the outer entry between get-or-create and insert.
-    var result: ActorRef[KafkaMessageTracker.TrackerMessage] = null
+    var result: ActorRef[KafkaMessageTracker.TrackerMessage] = null // scalafix:ok DisableSyntax.var
     trackers.compute(
       consumerTopic,
       (_, existing) => {
-        val topicEntry = if (existing != null) existing else new TopicEntry
+        val topicEntry = Option(existing).getOrElse(new TopicEntry)
         topicEntry.channels.compute(
           mRef,
           (_, entry) => {
-            if (entry != null) {
-              entry.refCount.incrementAndGet()
-              result = entry.actor
-              entry
-            } else {
-              // Started here rather than before the compute: acquisition no longer blocks, so N
-              // concurrent first uses of a topic all reach this point, and every loser of the race
-              // would otherwise leave behind a started actor that nothing ever stops — each one
-              // still running its own periodic timeout scan. Creating the actor does not touch
-              // `trackers`, so it is safe under the bin lock.
-              val newActor = actorSystem.actorOf(
-                KafkaMessageTracker.actor(
-                  genName(trackerName),
-                  statsEngine,
-                  clock,
-                  messageMatcher,
-                  Option(transformations),
-                ),
-              )
-              result = newActor
-              TrackerEntry(newActor, new AtomicInteger(1), new AtomicLong(clock.nowMillis))
+            Option(entry) match {
+              case Some(existingEntry) =>
+                existingEntry.refCount.incrementAndGet()
+                result = existingEntry.actor
+                existingEntry
+              case None                =>
+                // Started here rather than before the compute: acquisition no longer blocks, so N
+                // concurrent first uses of a topic all reach this point, and every loser of the race
+                // would otherwise leave behind a started actor that nothing ever stops — each one
+                // still running its own periodic timeout scan. Creating the actor does not touch
+                // `trackers`, so it is safe under the bin lock.
+                val newActor = actorSystem.actorOf(
+                  KafkaMessageTracker.actor(
+                    genName(trackerName),
+                    statsEngine,
+                    clock,
+                    messageMatcher,
+                    Option(transformations),
+                  ),
+                )
+                result = newActor
+                TrackerEntry(newActor, new AtomicInteger(1), new AtomicLong(clock.nowMillis))
             }
           },
         )
@@ -545,13 +574,13 @@ final class KafkaMessageTrackerPool(
       val channels = topicEntry.channels
       channels.forEach { (mRef, entry) =>
         if (entry.refCount.get() <= 0 && now - entry.idleSince.get() >= idleGraceMillis) {
-          var released: ActorRef[KafkaMessageTracker.TrackerMessage] = null
+          var released = Option.empty[ActorRef[KafkaMessageTracker.TrackerMessage]] // scalafix:ok DisableSyntax.var
           channels.computeIfPresent(
             mRef,
             (_, current) =>
               if (current.refCount.get() <= 0 && now - current.idleSince.get() >= idleGraceMillis) {
                 logger.debug("Releasing idle tracker for topic {} matcher {}", consumerTopic, mRef)
-                released = current.actor
+                released = Some(current.actor)
                 null
               } else current,
           )
@@ -560,7 +589,7 @@ final class KafkaMessageTrackerPool(
           // is gone, so no acquisition can be handed a tracker that is about to die. Dropping the entry
           // without this is the whole of issue #166 — the registration went, everything hanging off it
           // stayed.
-          if (released != null) released ! KafkaMessageTracker.Stop("Reply channel was released after going idle")
+          released.foreach(_ ! KafkaMessageTracker.Stop("Reply channel was released after going idle"))
         }
       }
       // The removal is requested under the topic's lock, where acquisitions request the subscription: it

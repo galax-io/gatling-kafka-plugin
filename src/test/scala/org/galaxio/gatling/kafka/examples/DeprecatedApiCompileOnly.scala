@@ -1,12 +1,17 @@
 package org.galaxio.gatling.kafka.examples
 
 import io.gatling.core.Predef._
+import io.gatling.core.check.CheckBuilder
 import io.gatling.core.session.{Expression, ExpressionSuccessWrapper}
+import org.apache.avro.generic.GenericRecord
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.common.serialization.Serde
+import org.galaxio.gatling.kafka.KafkaCheck
 import org.galaxio.gatling.kafka.Predef._
 import org.galaxio.gatling.kafka.actions.{KafkaRequestActionBuilder, KafkaRequestReplyActionBuilder}
 import org.galaxio.gatling.kafka.avro4s.serdeAvro4s
 import org.galaxio.gatling.kafka.checks.AvroBodyCheckBuilder
+import org.galaxio.gatling.kafka.checks.KafkaCheckMaterializer
 import org.galaxio.gatling.kafka.client.{DynamicKafkaConsumer, KafkaMessageTracker, KafkaMessageTrackerPool, KafkaSender}
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol, KafkaProtocolBuilder}
 import org.galaxio.gatling.kafka.request.builder.{KafkaAttributes, KafkaRequestBuilder, KafkaRequestBuilderBase}
@@ -33,25 +38,28 @@ object DeprecatedApiCompileOnly {
   private val settings: Map[String, AnyRef] = Map("bootstrap.servers" -> "localhost:9092")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def producerSettingsMap = kafka.producerSettings(settings)
+  def producerSettingsMap: org.galaxio.gatling.kafka.Predef.kafka.KPProducerSettingsStep = kafka.producerSettings(settings)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def producerSettingsPairs = kafka.producerSettings("bootstrap.servers" -> "localhost:9092")
+  def producerSettingsPairs: org.galaxio.gatling.kafka.Predef.kafka.KPProducerSettingsStep =
+    kafka.producerSettings("bootstrap.servers" -> "localhost:9092")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def propertiesMap = kafka.properties(settings)
+  def propertiesMap: KafkaProtocolBuilder = kafka.properties(settings)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def propertiesPairs = kafka.properties("bootstrap.servers" -> "localhost:9092")
+  def propertiesPairs: KafkaProtocolBuilder = kafka.properties("bootstrap.servers" -> "localhost:9092")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def consumeSettingsMap = producerSettingsMap.consumeSettings(settings)
+  def consumeSettingsMap: org.galaxio.gatling.kafka.Predef.kafka.KPConsumeSettingsStep =
+    producerSettingsMap.consumeSettings(settings)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def consumeSettingsPairs = producerSettingsMap.consumeSettings("bootstrap.servers" -> "localhost:9092")
+  def consumeSettingsPairs: org.galaxio.gatling.kafka.Predef.kafka.KPConsumeSettingsStep =
+    producerSettingsMap.consumeSettings("bootstrap.servers" -> "localhost:9092")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def withTimeout = consumeSettingsMap.timeout(5.seconds)
+  def withTimeout: KafkaProtocolBuilder = consumeSettingsMap.timeout(5.seconds)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
   def withDefaultTimeout = consumeSettingsMap.withDefaultTimeout
@@ -60,16 +68,16 @@ object DeprecatedApiCompileOnly {
   def matchedByValue = propertiesMap.matchByValue
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def matchedByMessage = propertiesMap.matchByMessage(_.key)
+  def matchedByMessage: KafkaProtocolBuilder = propertiesMap.matchByMessage(_.key)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def topic = kafka("request").topic("topic")
+  def topic: KafkaRequestBuilderBase.OnlyPublishStep = kafka("request").topic("topic")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def sentValue = topic.send(payload)
+  def sentValue: KafkaRequestBuilder[Nothing, String] = topic.send(payload)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def sentKeyAndValue = topic.send[String, String]("key", "value")
+  def sentKeyAndValue: KafkaRequestBuilder[String, String] = topic.send[String, String]("key", "value")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
   def requestReply = kafka("request").requestReply
@@ -81,31 +89,32 @@ object DeprecatedApiCompileOnly {
   def replyTopic = requestTopic.replyTopic(topicName)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def requested = replyTopic.send[String, String]("key", "value")
+  def requested: KafkaRequestReplyActionBuilder[String, String] = replyTopic.send[String, String]("key", "value")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def simple = simpleCheck(_ => true)
+  def simple: KafkaCheck = simpleCheck(_ => true)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def checked = requested.check(simple)
+  def checked: KafkaRequestReplyActionBuilder[String, String] = requested.check(simple)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def avro = avroBody[String]
+  def avro: CheckBuilder.Find[KafkaCheckMaterializer.KafkaMessageCheckType, KafkaProtocolMessage, String] = avroBody[String]
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def registrySerde = serdeClass[String]("http://localhost:8081")
+  def registrySerde: Serde[String] = serdeClass[String]("http://localhost:8081")
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
   def genericSerde = avroSerde
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def derivedSerde = serdeAvro4s[Ingredient]
+  def derivedSerde: Serde[Ingredient] = serdeAvro4s[Ingredient]
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def confluent = ConfluentSerdes.newAvroSerde()
+  def confluent: Serde[GenericRecord] = ConfluentSerdes.newAvroSerde()
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def avroBodyBuilder = AvroBodyCheckBuilder._avroBody[String]
+  def avroBodyBuilder: CheckBuilder.Find[KafkaCheckMaterializer.KafkaMessageCheckType, KafkaProtocolMessage, String] =
+    AvroBodyCheckBuilder._avroBody[String]
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
   def keyMatcher = KafkaProtocol.KafkaKeyMatcher
@@ -117,10 +126,10 @@ object DeprecatedApiCompileOnly {
   def protocolKey = KafkaProtocol.kafkaProtocolKey
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def message(record: ConsumerRecord[Array[Byte], Array[Byte]]) = KafkaProtocolMessage.from(record, None)
+  def message(record: ConsumerRecord[Array[Byte], Array[Byte]]): KafkaProtocolMessage = KafkaProtocolMessage.from(record, None)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
-  def senderFactory = KafkaSender(settings)
+  def senderFactory: KafkaSender = KafkaSender(settings)
 
   @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
   def consumerFactory = DynamicKafkaConsumer

@@ -4,7 +4,6 @@ import org.apache.kafka.common.errors.SerializationException
 import org.galaxio.gatling.kafka.avro4s._
 
 import java.io.EOFException
-
 import scala.annotation.nowarn
 
 final case class Ingredient(name: String, grams: Int)

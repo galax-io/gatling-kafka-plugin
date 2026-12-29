@@ -9,7 +9,6 @@ import org.galaxio.gatling.kafka.client.{DynamicKafkaConsumer, KafkaSender}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.util.concurrent.{ConcurrentHashMap, CountDownLatch, TimeUnit}
-
 import scala.annotation.nowarn
 
 /** Stands in for the service under test: consumes each request topic in `echoRoutes` and republishes the record onto the reply

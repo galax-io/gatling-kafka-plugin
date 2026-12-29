@@ -41,6 +41,9 @@ lazy val root = (project in file("."))
   .settings(
     name                                   := "gatling-kafka-plugin",
     scalaVersion                           := scalaV,
+    semanticdbEnabled                      := true,
+    semanticdbVersion                      := scalafixSemanticdb.revision,
+    Test / scalafixConfig                  := Some(file(".scalafix-test.conf")),
     libraryDependencies ++= gatling,
     libraryDependencies ++= gatlingTest,
     libraryDependencies ++= kafka,
