@@ -283,6 +283,9 @@ final class KafkaMessageTrackerPool(
     * the calling thread: when the reply topic has to be subscribed first, the wait for its assignment happens on the pool's
     * setup executor and `onReady` runs there once the assignment lands. Exactly one of `onReady` and `onFailure` is invoked,
     * once.
+    *
+    * The slow path needs both executors, so they are checked up front: once either is shut down a rejected continuation would
+    * be absorbed by the CompletableFuture that schedules it and never surface, leaving the caller with no outcome at all.
     */
   def acquireTracker(
       producerTopic: String,
@@ -308,9 +311,6 @@ final class KafkaMessageTrackerPool(
               case Some(late) => onFailure(consumerFailedException(late))
               case None       => deliverReady(consumerTopic, messageMatcher, onReady, onFailure, tracker)
             }
-          // The slow path needs both executors. Checked up front: once either is shut down a rejected
-          // continuation would be absorbed by the CompletableFuture that schedules it and never surface,
-          // leaving the caller with no outcome at all.
           case None if setupExecutor.isShutdown || continuationExecutor.isShutdown =>
             onFailure(
               new IllegalStateException(
@@ -347,7 +347,12 @@ final class KafkaMessageTrackerPool(
     found
   }
 
-  /** The slow path of `acquireTracker`: requests the subscription and lets the readiness future carry the wait. */
+  /** The slow path of `acquireTracker`: requests the subscription and lets the readiness future carry the wait.
+    *
+    * The pool may be going down, and the setup executor rejects new work once it is shut down. That is reported through
+    * `onFailure`, rather than left to escape into the producer's delivery callback, where it would be swallowed and leave the
+    * virtual user with neither a success nor a failure.
+    */
   private def startTracker(
       producerTopic: String,
       consumerTopic: String,
@@ -366,9 +371,6 @@ final class KafkaMessageTrackerPool(
       trackers.size(),
     )
 
-    // The pool may be going down: the setup executor rejects new work once it is shut down. That is
-    // reported, rather than left to escape into the producer's delivery callback, where it would be
-    // swallowed and leave the virtual user with neither a success nor a failure.
     Try(beginAcquisition(consumerTopic)) match {
       case Failure(e)         => onFailure(e)
       case Success(readiness) =>

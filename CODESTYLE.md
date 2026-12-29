@@ -153,6 +153,6 @@ val buyer = scenario("Buyer").exec(Shop.login, Shop.search)
 
 ## Enforcement
 
-CI runs Scalafix on the plugin, not on the projects under `examples/`. In main code (`.scalafix.conf`) it bans `var`, `while`, `return`, casts and type tests, finalizers, XML literals, `== null` and `!= null`, `Thread.sleep` and `println(`. In test code (`.scalafix-test.conf`), which waits on a real broker, polls and probes nulls on purpose, it bans only `return`, finalizers and XML literals. In both it checks imports, unused code and the types of public members. `sbt scalafixAll scalafmtAll` applies the fixes. The other rules here, such as no `.get` and no `catch Throwable`, are for review.
+CI runs Scalafix on the plugin, not on the projects under `examples/`. In main code (`.scalafix.conf`) it bans `var`, `while`, `return`, casts and type tests, finalizers, XML literals, `== null` and `!= null`, `Thread.sleep` and `println(`. In test code (`.scalafix-test.conf`), which waits on a real broker, polls and probes nulls on purpose, it bans only `return`, finalizers and XML literals. In both it checks import order, unused imports, privates and locals, and declared types of public members other than the trivial ones. `sbt scalafixAll scalafmtAll` applies the fixes. The other rules here, such as no `.get` and no `catch Throwable`, are for review.
 
 A suppression is `// scalafix:ok <Rule>` on the line, where a Java or Gatling signature leaves no other way, or where a `var` or `while` is the plainest form.
