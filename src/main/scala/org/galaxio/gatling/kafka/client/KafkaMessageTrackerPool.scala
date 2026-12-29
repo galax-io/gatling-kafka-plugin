@@ -494,7 +494,10 @@ final class KafkaMessageTrackerPool(
       mRef: MatcherRef,
   ): ActorRef[KafkaMessageTracker.TrackerMessage] = {
     val transformations =
-      responseTransformer.fold(withProducerTopic(producerTopic))(_.compose(withProducerTopic(producerTopic)))
+      responseTransformer match {
+        case Some(fn) => fn.compose(withProducerTopic(producerTopic))
+        case None     => withProducerTopic(producerTopic)
+      }
 
     // Atomic insert-or-increment under the outer bin lock so a concurrent
     // sweep cannot remove the outer entry between get-or-create and insert.

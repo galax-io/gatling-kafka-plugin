@@ -27,16 +27,20 @@ abstract class KafkaAction[K: ClassTag, V: ClassTag](
     for {
       requestNameString <- requestName(session)
       protocolMessage   <- resolveToProtocolMessage(session)
-    } yield throttler
-      .fold(sendKafkaMessage(requestNameString, protocolMessage, session))(
-        _ ! Throttler.Command
-          .ThrottledRequest(session.scenario, () => sendKafkaMessage(requestNameString, protocolMessage, session)),
-      )
+    } yield throttler match {
+      case Some(t) =>
+        t ! Throttler.Command
+          .ThrottledRequest(session.scenario, () => sendKafkaMessage(requestNameString, protocolMessage, session))
+      case None    => sendKafkaMessage(requestNameString, protocolMessage, session)
+    }
 
   }
 
   private def traverse[T](ovt: Option[Validation[T]]): Validation[Option[T]] =
-    ovt.fold(Option.empty[T].success)(_.map(Option[T]))
+    ovt match {
+      case Some(vt) => vt.map(Option[T])
+      case None     => Option.empty[T].success
+    }
 
   /** Serializes with whatever serializer the scenario configured. One that throws, or cannot be created, yields a failure
     * naming its error and cause.
@@ -47,12 +51,15 @@ abstract class KafkaAction[K: ClassTag, V: ClassTag](
 
   /** A key expression that yields null means a request without a key, the same as no key expression at all. */
   private def serializeKey(topic: String, session: Session): Validation[Option[Array[Byte]]] =
-    attributes.keySerde.zip(attributes.key).fold(Option.empty[Array[Byte]].success) { case (serde, expression) =>
-      expression(session).flatMap { key =>
-        Option(key).fold(Option.empty[Array[Byte]].success)(
-          serialize[K](KeyAwareSerde.keySerializerOf(serde), topic, _).map(Option(_)),
-        )
-      }
+    attributes.keySerde.zip(attributes.key) match {
+      case Some((serde, expression)) =>
+        expression(session).flatMap { key =>
+          Option(key) match {
+            case Some(k) => serialize[K](KeyAwareSerde.keySerializerOf(serde), topic, k).map(Option(_))
+            case None    => Option.empty[Array[Byte]].success
+          }
+        }
+      case None                      => Option.empty[Array[Byte]].success
     }
 
   private def serializeValue(topic: String, session: Session): Validation[Array[Byte]] =

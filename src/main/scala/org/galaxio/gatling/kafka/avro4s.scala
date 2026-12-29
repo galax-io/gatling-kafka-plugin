@@ -21,17 +21,19 @@ object avro4s {
   /** An empty payload is not refused up front: it is how a record with no fields is written. */
   private final class Avro4sGenericDeserializer[T: Decoder](schema: Schema) extends Deserializer[T] {
     override def deserialize(topic: String, data: Array[Byte]): T =
-      if (Option(data).isEmpty)
-        null.asInstanceOf[T] // scalafix:ok DisableSyntax.asInstanceOf
-      else
-        Using(AvroInputStream.binary[T].from(data).build(schema))(_.iterator.next()) match {
-          case Success(record) => record
-          case Failure(error)  =>
-            throw new SerializationException(
-              s"Could not read ${schema.getFullName} from topic $topic: the payload is ${data.length} bytes",
-              error,
-            )
-        }
+      Option(data) match {
+        case None =>
+          null.asInstanceOf[T] // scalafix:ok DisableSyntax.asInstanceOf
+        case Some(bytes) =>
+          Using(AvroInputStream.binary[T].from(bytes).build(schema))(_.iterator.next()) match {
+            case Success(record) => record
+            case Failure(error)  =>
+              throw new SerializationException(
+                s"Could not read ${schema.getFullName} from topic $topic: the payload is ${bytes.length} bytes",
+                error,
+              )
+          }
+      }
   }
 
   @deprecated(

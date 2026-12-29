@@ -14,7 +14,8 @@ import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaMatcher
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.{KafkaCheck, KafkaLogging}
 
-import scala.collection.mutable
+// Justification: actor-confined high-throughput correlation maps and reusable timeout buffer (single-threaded actor).
+import scala.collection.mutable // scalafix:ok DisableSyntax.mutableCollection
 import scala.concurrent.duration.DurationInt
 import scala.util.control.NonFatal
 
@@ -337,60 +338,36 @@ class KafkaMessageTracker[K, V](
     case MessageConsumed(receivedTimestamp, forTransformMessage) =>
       val message = responseTransformer.map(_(forTransformMessage)).getOrElse(forTransformMessage)
       val replyId = messageMatcher.responseMatch(message)
-      if (Option(replyId).isEmpty) {
-        // A reply arrived and cannot be placed. Recorded here so the timeout it causes can say so, rather
-        // than leaving the run to claim the system under test never answered (issue #228).
-        sawUncorrelatableReply = true
-        uncorrelatableReplyCount += 1L
-        // Guarded, and at WARN. For the service issue #228 targets — one answering every request with a
-        // tombstone under value matching — this is not an edge case but the whole steady state, so an
-        // unguarded line here is one ERROR and one `describeBytes` per reply on the thread that gates reply
-        // throughput: the run's own logging becomes the bottleneck it is trying to diagnose. The rule is
-        // the one this file already states for the trace and debug siblings below — SLF4J defers
-        // formatting but not argument evaluation.
-        //
-        // Reports the count and both fields. Naming only the key was misleading on the path that reaches
-        // here most: under value matching the key is present and fine, and the value is what is absent.
-        if (logger.underlying.isWarnEnabled) {
-          logger.warn(
-            "No correlation id in reply #{}: {} could not read one from key={} value={}",
-            uncorrelatableReplyCount.toString,
-            messageMatcher.getClass.getSimpleName.stripSuffix("$"),
-            describeBytes(message.key),
-            describeBytes(message.value),
-          )
-        }
-      } else {
-        // Only the value. An absent key stopped being suspicious when the plugin started publishing one —
-        // a keyless request-reply correlating on the value or a header is a supported shape and the
-        // migration guide recommends it, so warning per reply would put a line on the thread that gates
-        // reply throughput for every message of a normal run (issue #167). A null value still deserves a
-        // mention: it is what breaks body checks (issue #168).
-        if (Option(message.value).isEmpty && logger.underlying.isDebugEnabled) {
-          logger.debug(" --- received message with null value (tombstone)")
-        }
-        // Every one of these renders the whole payload, one String per character, and SLF4J's
-        // placeholder form defers formatting but not argument evaluation. Guarded so a reply costs
-        // nothing to log when the level is off — this runs on the thread that gates reply throughput.
-        if (logger.underlying.isTraceEnabled) {
-          logger.trace(" --- received key={} value={}", describeBytes(message.key), describeBytes(message.value))
-        }
-        if (logger.underlying.isDebugEnabled) {
-          logMessage(s"Record received key=${describeBytes(message.key)}", message)
-          logger.debug(
-            "Received with MatchId: {}, producerTopic: {}, consumerTopic: {}",
-            describeBytes(replyId),
-            message.producerTopic,
-            message.consumerTopic,
-          )
-        }
-        // Reported as soon as it arrives, whether or not the acknowledgement has landed. A reply that
-        // matches nothing — one for a request already completed or timed out, a duplicate, or
-        // third-party traffic on a held channel — stays silent, as it always has.
-        //
-        // One map operation: remove returns the record, where get followed by a remove inside the
-        // completion hashed the key twice for no observable difference on a single-threaded actor.
-        sentMessages.remove(matchKeyFor(replyId)).foreach(completeMatched(_, receivedTimestamp, message))
+      Option(replyId) match {
+        case None     =>
+          sawUncorrelatableReply = true
+          uncorrelatableReplyCount += 1L
+          if (logger.underlying.isWarnEnabled) {
+            logger.warn(
+              "No correlation id in reply #{}: {} could not read one from key={} value={}",
+              uncorrelatableReplyCount.toString,
+              messageMatcher.getClass.getSimpleName.stripSuffix("$"),
+              describeBytes(message.key),
+              describeBytes(message.value),
+            )
+          }
+        case Some(id) =>
+          if (Option(message.value).isEmpty && logger.underlying.isDebugEnabled) {
+            logger.debug(" --- received message with null value (tombstone)")
+          }
+          if (logger.underlying.isTraceEnabled) {
+            logger.trace(" --- received key={} value={}", describeBytes(message.key), describeBytes(message.value))
+          }
+          if (logger.underlying.isDebugEnabled) {
+            logMessage(s"Record received key=${describeBytes(message.key)}", message)
+            logger.debug(
+              "Received with MatchId: {}, producerTopic: {}, consumerTopic: {}",
+              describeBytes(id),
+              message.producerTopic,
+              message.consumerTopic,
+            )
+          }
+          sentMessages.remove(matchKeyFor(id)).foreach(completeMatched(_, receivedTimestamp, message))
       }
       stay
 
@@ -505,7 +482,10 @@ class KafkaMessageTracker[K, V](
         now,
         KO,
         published.next,
-        rejection.fold(published.requestName)(KafkaRequestFailureMessages.rejectedRequestName(published.requestName, _)),
+        rejection match {
+          case Some(kind) => KafkaRequestFailureMessages.rejectedRequestName(published.requestName, kind)
+          case None       => published.requestName
+        },
         Some(message),
         recordGroupTimings = rejection.isEmpty,
       )

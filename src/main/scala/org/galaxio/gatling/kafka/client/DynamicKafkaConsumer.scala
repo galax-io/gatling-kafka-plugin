@@ -11,7 +11,8 @@ import java.util.Properties
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
 import java.util.concurrent.{CompletableFuture, ConcurrentHashMap, ConcurrentLinkedQueue, TimeUnit}
 import scala.annotation.tailrec
-import scala.collection.mutable
+// Justification: single-threaded consumer polling loop keeps local mutable subscription buffers for zero-churn updates.
+import scala.collection.mutable // scalafix:ok DisableSyntax.mutableCollection
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
