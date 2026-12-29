@@ -3,7 +3,7 @@ package org.galaxio.gatling.kafka
 import com.sksamuel.avro4s.{AvroInputStream, AvroOutputStream, Decoder, Encoder, SchemaFor}
 import org.apache.avro.Schema
 import org.apache.kafka.common.errors.SerializationException
-import org.apache.kafka.common.serialization.{Deserializer, Serde, Serializer, Serdes}
+import org.apache.kafka.common.serialization.{Deserializer, Serde, Serdes, Serializer}
 
 import java.io.ByteArrayOutputStream
 import scala.util.{Failure, Success, Using}
@@ -11,20 +11,18 @@ import scala.util.{Failure, Success, Using}
 object avro4s {
   private final class Avro4sGenericSerializer[T: Encoder] extends Serializer[T] {
     override def serialize(topic: String, data: T): Array[Byte] =
-      if (data == null)
-        null
-      else {
+      Option(data).map { value =>
         val baos = new ByteArrayOutputStream()
-        Using.resource(AvroOutputStream.binary[T].to(baos).build())(_.write(data))
+        Using.resource(AvroOutputStream.binary[T].to(baos).build())(_.write(value))
         baos.toByteArray
-      }
+      }.orNull
   }
 
   /** An empty payload is not refused up front: it is how a record with no fields is written. */
   private final class Avro4sGenericDeserializer[T: Decoder](schema: Schema) extends Deserializer[T] {
     override def deserialize(topic: String, data: Array[Byte]): T =
-      if (data == null)
-        null.asInstanceOf[T]
+      if (Option(data).isEmpty)
+        null.asInstanceOf[T] // scalafix:ok DisableSyntax.asInstanceOf
       else
         Using(AvroInputStream.binary[T].from(data).build(schema))(_.iterator.next()) match {
           case Success(record) => record

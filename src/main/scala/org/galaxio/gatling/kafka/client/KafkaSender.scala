@@ -28,11 +28,7 @@ object KafkaSender {
     )(onSuccess: RecordMetadata => Unit, onFailure: Throwable => Unit): Unit = {
       producer.send(
         protocolMessage.toProducerRecord,
-        (metadata: RecordMetadata, exception: Throwable) =>
-          if (exception == null)
-            onSuccess(metadata)
-          else
-            onFailure(exception),
+        (metadata: RecordMetadata, exception: Throwable) => Option(exception).fold(onSuccess(metadata))(onFailure),
       )
 
     }

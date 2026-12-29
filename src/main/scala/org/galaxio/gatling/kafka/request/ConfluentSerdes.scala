@@ -57,7 +57,8 @@ object ConfluentSerdes {
 
     private lazy val forKeys: Serializer[T]      = avroSerializer(isKey = true)
     private lazy val forValues: Serializer[T]    = avroSerializer(isKey = false)
-    private lazy val forReading: Deserializer[T] = new KafkaAvroDeserializer(client).asInstanceOf[Deserializer[T]]
+    private lazy val forReading: Deserializer[T] =
+      new KafkaAvroDeserializer(client).asInstanceOf[Deserializer[T]] // scalafix:ok DisableSyntax.asInstanceOf
 
     private def avroSerializer(isKey: Boolean): Serializer[T] = {
       val settings = Map(
@@ -66,7 +67,7 @@ object ConfluentSerdes {
       )
       val avro     = new KafkaAvroSerializer(client)
       avro.configure(settings.asJava, isKey)
-      avro.asInstanceOf[Serializer[T]]
+      avro.asInstanceOf[Serializer[T]] // scalafix:ok DisableSyntax.asInstanceOf
     }
 
     override def keySerializer(): Serializer[T] = forKeys

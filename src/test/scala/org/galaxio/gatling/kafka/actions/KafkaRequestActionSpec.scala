@@ -13,12 +13,12 @@ import io.netty.channel.{DefaultEventLoop, EventLoop}
 import org.apache.kafka.clients.producer.{ProducerConfig, RecordMetadata}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.{ByteArraySerializer, Serdes}
-import org.galaxio.gatling.kafka.{CapturingAction, LoadThrottler}
 import org.galaxio.gatling.kafka.client.KafkaSender
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaKeyMatcher
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
+import org.galaxio.gatling.kafka.{CapturingAction, LoadThrottler}
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong

@@ -19,8 +19,8 @@ import org.galaxio.gatling.kafka.KafkaCheck
 import org.galaxio.gatling.kafka.checks.KafkaCheckMaterializer.KafkaMessageCheckType
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
-import scala.annotation.nowarn
 import scala.annotation.implicitNotFound
+import scala.annotation.nowarn
 
 @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 trait KafkaCheckSupport {

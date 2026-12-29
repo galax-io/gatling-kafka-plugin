@@ -1,8 +1,8 @@
 package org.galaxio.gatling.kafka.integration
 
 import com.dimafeng.testcontainers.ConfluentKafkaContainer
-import com.typesafe.scalalogging.StrictLogging
 import com.dimafeng.testcontainers.munit.TestContainerForAll
+import com.typesafe.scalalogging.StrictLogging
 import io.gatling.commons.stats.{OK, Status}
 import io.gatling.commons.util.Clock
 import io.gatling.commons.validation._

@@ -10,13 +10,13 @@ import org.apache.kafka.clients.producer.{ProducerConfig, RecordMetadata}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.config.TopicConfig
 import org.apache.kafka.common.serialization.Serdes
-import org.galaxio.gatling.kafka.{CapturingAction, CheckYielding, KafkaCheck}
 import org.galaxio.gatling.kafka.actions.KafkaRequestAction
 import org.galaxio.gatling.kafka.client.KafkaSender
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.{KafkaKeyMatcher, KafkaMessageMatcher}
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol}
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
+import org.galaxio.gatling.kafka.{CapturingAction, CheckYielding, KafkaCheck}
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference

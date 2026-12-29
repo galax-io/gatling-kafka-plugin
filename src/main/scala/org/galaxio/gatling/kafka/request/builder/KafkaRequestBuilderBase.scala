@@ -3,8 +3,8 @@ package org.galaxio.gatling.kafka.request.builder
 import io.gatling.core.session._
 import org.apache.kafka.common.header.{Header, Headers}
 import org.apache.kafka.common.serialization.Serde
-import org.galaxio.gatling.kafka.actions.KafkaRequestReplyActionBuilder
 import org.galaxio.gatling.kafka.Predef._
+import org.galaxio.gatling.kafka.actions.KafkaRequestReplyActionBuilder
 
 import scala.reflect.ClassTag
 

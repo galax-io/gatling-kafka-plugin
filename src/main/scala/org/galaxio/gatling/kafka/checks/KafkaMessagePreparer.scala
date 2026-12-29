@@ -49,7 +49,7 @@ object KafkaMessagePreparer {
     * (issue #168).
     */
   private[checks] def withPayload[T](msg: KafkaProtocolMessage)(f: => Validation[T]): Validation[T] =
-    if (msg.value == null) NoPayload.failure else f
+    Option(msg.value).fold[Validation[T]](NoPayload.failure)(_ => f)
 
   def stringBodyPreparer(configuration: GatlingConfiguration): KafkaMessagePreparer[String] =
     msg =>

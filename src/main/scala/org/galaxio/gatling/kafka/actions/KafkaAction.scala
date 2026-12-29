@@ -8,8 +8,8 @@ import io.gatling.core.session.{Expression, Session}
 import io.gatling.core.util.NameGen
 import org.apache.kafka.common.serialization.Serializer
 import org.galaxio.gatling.kafka.KafkaLogging
-import org.galaxio.gatling.kafka.request.{KafkaProtocolMessage, KeyAwareSerde}
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
+import org.galaxio.gatling.kafka.request.{KafkaProtocolMessage, KeyAwareSerde}
 
 import scala.annotation.nowarn
 import scala.reflect.ClassTag
@@ -42,16 +42,16 @@ abstract class KafkaAction[K: ClassTag, V: ClassTag](
     * naming its error and cause.
     */
   private def serialize[T](serializer: => Serializer[? <: T], topic: String, data: T): Validation[Array[Byte]] =
-    Try(serializer.asInstanceOf[Serializer[T]].serialize(topic, data))
+    Try(serializer.asInstanceOf[Serializer[T]].serialize(topic, data)) // scalafix:ok DisableSyntax.asInstanceOf
       .fold[Validation[Array[Byte]]](KafkaRequestFailureMessages.failureCause(_).failure, _.success)
 
   /** A key expression that yields null means a request without a key, the same as no key expression at all. */
   private def serializeKey(topic: String, session: Session): Validation[Option[Array[Byte]]] =
     attributes.keySerde.zip(attributes.key).fold(Option.empty[Array[Byte]].success) { case (serde, expression) =>
       expression(session).flatMap { key =>
-        if (key == null) Option.empty[Array[Byte]].success
-        else
-          serialize[K](KeyAwareSerde.keySerializerOf(serde), topic, key).map(Option(_))
+        Option(key).fold(Option.empty[Array[Byte]].success)(
+          serialize[K](KeyAwareSerde.keySerializerOf(serde), topic, _).map(Option(_)),
+        )
       }
     }
 

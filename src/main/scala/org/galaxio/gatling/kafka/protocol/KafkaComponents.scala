@@ -3,7 +3,7 @@ package org.galaxio.gatling.kafka.protocol
 import io.gatling.core.CoreComponents
 import io.gatling.core.protocol.ProtocolComponents
 import io.gatling.core.session.Session
-import org.galaxio.gatling.kafka.client.{KafkaSender, KafkaMessageTrackerPool}
+import org.galaxio.gatling.kafka.client.{KafkaMessageTrackerPool, KafkaSender}
 
 @deprecated(
   "Will be replaced in gatling-kafka-plugin 3.0.0 by kafka.brokers(...), .security(...), .schemaRegistry(...) and new correlation and reply deadline settings. See the Migration Guide.",

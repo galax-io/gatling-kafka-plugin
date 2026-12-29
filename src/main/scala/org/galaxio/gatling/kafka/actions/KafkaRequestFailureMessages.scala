@@ -100,7 +100,7 @@ private[kafka] object KafkaRequestFailureMessages {
   def failureCause(exception: Throwable): String = {
     val head  = describe(exception)
     val cause = exception.getCause
-    if (cause == null || (cause eq exception)) head else s"$head (caused by ${describe(cause)})"
+    Option(cause).filter(_ ne exception).fold(head)(c => s"$head (caused by ${describe(c)})")
   }
 
   /** One `Throwable`, named and described.
@@ -114,7 +114,7 @@ private[kafka] object KafkaRequestFailureMessages {
     val simple  = error.getClass.getSimpleName.stripSuffix("$")
     val kind    = if (simple.nonEmpty) simple else error.getClass.getName
     val message = error.getMessage
-    if (message == null || message.isBlank) kind else s"$kind: $message"
+    Option(message).filterNot(_.isBlank).fold(kind)(text => s"$kind: $text")
   }
 
   /** How the configured matcher is named in a failure message.

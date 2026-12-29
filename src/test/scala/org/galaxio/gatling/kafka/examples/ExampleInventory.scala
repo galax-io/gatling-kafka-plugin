@@ -195,7 +195,7 @@ object ExampleInventory {
           (root.language, simpleName),
           sys.error(
             s"$path is an example with no coverage level. Give it one in ExampleInventory.coverage, " +
-              s"or record it in notExamples with the reason it is not user-facing documentation.",
+              "or record it in notExamples with the reason it is not user-facing documentation.",
           ),
         )
         val text  = sourceText(path)

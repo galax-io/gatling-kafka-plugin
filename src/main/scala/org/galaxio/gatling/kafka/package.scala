@@ -6,7 +6,6 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 
 import java.nio.ByteBuffer
 import java.nio.charset.{CharacterCodingException, CodingErrorAction, StandardCharsets}
-
 import scala.annotation.nowarn
 
 package object kafka {

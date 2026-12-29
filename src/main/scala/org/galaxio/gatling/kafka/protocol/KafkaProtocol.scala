@@ -111,7 +111,7 @@ object KafkaProtocol {
         })
 
     override def protocolClass: Class[Protocol] =
-      classOf[KafkaProtocol].asInstanceOf[Class[Protocol]]
+      classOf[KafkaProtocol].asInstanceOf[Class[Protocol]] // scalafix:ok DisableSyntax.asInstanceOf
 
     override def defaultProtocolValue(configuration: GatlingConfiguration): KafkaProtocol =
       throw new IllegalStateException("Can't provide a default value for KafkaProtocol")

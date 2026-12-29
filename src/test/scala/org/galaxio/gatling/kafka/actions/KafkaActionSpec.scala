@@ -15,13 +15,13 @@ import org.apache.avro.generic.{GenericData, GenericRecord}
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.serialization.{Deserializer, Serde, Serdes, Serializer}
-import org.galaxio.gatling.kafka.{BuiltRecord, CapturingAction}
 import org.galaxio.gatling.kafka.Predef.{kafka, stringSerde}
 import org.galaxio.gatling.kafka.client.KafkaSender
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaKeyMatcher
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol}
-import org.galaxio.gatling.kafka.request.{ConfluentSerdes, KafkaProtocolMessage, SchemaRegistryStub}
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
+import org.galaxio.gatling.kafka.request.{ConfluentSerdes, KafkaProtocolMessage, SchemaRegistryStub}
+import org.galaxio.gatling.kafka.{BuiltRecord, CapturingAction}
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
