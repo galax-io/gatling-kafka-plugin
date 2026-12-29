@@ -84,7 +84,7 @@ jobs:
             if [[ "$fail_open" == "true" ]]; then
               runtime="true"
             else
-              if has_changes src/ examples/ project/ ':(top,glob)*.sbt' .scalafmt.conf .scalafix.conf .scalafix-test.conf .sbtopts docker-compose.kafka.yml .github/workflows/ci.yml .github/actions/; then
+              if has_changes src/ benchmarks/ examples/ project/ ':(top,glob)*.sbt' .scalafmt.conf .scalafix.conf .scalafix-test.conf .sbtopts docker-compose.kafka.yml .github/workflows/ci.yml .github/actions/; then
                 runtime="true"
               fi
             fi

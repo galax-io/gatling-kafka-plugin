@@ -62,6 +62,24 @@ lazy val root = (project in file("."))
     scalacOptions ++= strictScalacOptions,
   )
 
+lazy val benchmarks = (project in file("benchmarks"))
+  .enablePlugins(JmhPlugin)
+  .dependsOn(root)
+  .settings(
+    name                                  := "gatling-kafka-plugin-benchmarks",
+    scalaVersion                          := scalaV,
+    publish / skip                        := true,
+    mimaFailOnNoPrevious                  := false,
+    mimaPreviousArtifacts                 := Set.empty,
+    coverageEnabled                       := false,
+    Compile / scalafix / unmanagedSources := Seq.empty,
+    resolvers ++= Seq(
+      "Confluent" at "https://packages.confluent.io/maven/",
+    ),
+    dependencyOverrides ++= kafkaOverrides,
+    libraryDependencies ++= (gatling ++ Seq(avro4s, avroSerdes, avroSerializers)).map(_.withConfigurations(Some("compile"))),
+  )
+
 // ---------------------------------------------------------------------------------------------
 // Published-POM contract.
 //
@@ -245,7 +263,7 @@ com.jsuereth.sbtpgp.PgpKeys.publishSigned := com.jsuereth.sbtpgp.PgpKeys.publish
 // running in parallel.
 Global / concurrentRestrictions += Tags.limit(Tags.Test, 2)
 
-Gatling / javaOptions := overrideDefaultJavaOptions(
+root / Gatling / javaOptions := overrideDefaultJavaOptions(
   "--add-opens=java.base/java.util=ALL-UNNAMED",
   "--add-opens=java.base/java.lang=ALL-UNNAMED",
 )
@@ -267,7 +285,7 @@ Gatling / javaOptions := overrideDefaultJavaOptions(
 //
 // Sequentially, not in parallel: the simulations share one broker, and two of them running at once
 // is exactly the cross-attribution hazard the request-reply matcher exists to prevent.
-Gatling / parallelExecution := false
+root / Gatling / parallelExecution := false
 
 // One forked JVM per simulation. sbt's default puts every test of a configuration in a single group, so
 // `Gatling / test` would otherwise run every harness in one JVM — letting KafkaConcurrencyLoadTest
@@ -283,12 +301,14 @@ Gatling / parallelExecution := false
 // `Tests.Group` (its `TestDefinition`s carry a `Fingerprint`) has none and cannot honestly be given
 // one. Opting out is correct here regardless — this task's result is only ever consumed within the
 // same build reload, never worth persisting across runs.
-Gatling / testGrouping := Def.uncached {
-  (Gatling / definedTests).value.map { test =>
+root / Gatling / testGrouping := Def.uncached {
+  (root / Gatling / definedTests).value.map { test =>
     Tests.Group(
       name = test.name,
       tests = Seq(test),
-      runPolicy = Tests.SubProcess((Gatling / forkOptions).value.withRunJVMOptions((Gatling / javaOptions).value.toVector)),
+      runPolicy = Tests.SubProcess(
+        (root / Gatling / forkOptions).value.withRunJVMOptions((root / Gatling / javaOptions).value.toVector),
+      ),
     )
   }
 }
