@@ -33,7 +33,7 @@ def header(auth: Auth): Map[String, String] =
   }
 ```
 
-Do not add `case _ =>` on a `sealed` ADT — it silences `-Xlint` exhaustiveness checks under `-Werror`. Extend `Product with Serializable` in Scala 2.13 when LUB inference would otherwise widen collections or branches.
+Do not add `case _ =>` on a `sealed` ADT — Scala 2.13 checks sealed match exhaustiveness by default (escalated under `-Werror` / `-Xfatal-warnings`). A wildcard `_ =>` is fine on non-ADT tuple matches such as `(Option[A], Option[B])`. Extend `Product with Serializable` in Scala 2.13 when LUB inference would otherwise widen collections or branches.
 
 ## Errors are values, exceptions stop at the edge
 
@@ -52,7 +52,7 @@ def parsePort(raw: String): Either[String, Int] =
   raw.toIntOption.filter(port => port > 0 && port < 65536).toRight(s"bad port: $raw")
 ```
 
-At Gatling boundaries, wrap throwing driver calls with `safely("context") { ... }` so exceptions become `Validation[T]` `Failure`s.
+At Gatling boundaries, wrap throwing driver calls with `safely(msg => s"context: $msg")(driverCall().success)` so exceptions become `Validation[T]` `Failure`s (`safely` takes `String => String` and `=> Validation[T]`).
 
 ## One generator is `map`, several are `for`
 
@@ -71,7 +71,7 @@ for {
 } yield Order(id, amount)
 ```
 
-Keep one monad per `for` (lift `Option`/`Try`/`Either` into `Validation` explicitly) and keep `yield` pure. Do not put refutable patterns (`Some(x) <-`, `(a, b) <-`) left of `<-` on `Validation` or `Either`: Gatling's `Validation` has no `withFilter`.
+Keep one monad per `for` (lift `Option`/`Try`/`Either` into `Validation` explicitly) and keep `yield` pure. Do not put refutable patterns (`Some(x) <-`, `(a, b) <-`) left of `<-` on `Validation` or `Either`: a mismatch turns into a generic `Failure` rather than a domain error.
 
 ## The invalid cannot be built
 
@@ -137,7 +137,7 @@ saveAsVar match {
 }
 
 // ✅ direct, native Option combinators and pattern matching
-val validKeys = Option(keys).getOrElse(throw new IllegalArgumentException("requirement failed: Keys list must not be null"))
+val validKeys = requireNonNull(keys, "Keys list must not be null")
 Option.when(normalized.nonEmpty)(normalized)
 Option(path) match {
   case None | Some("") => ""
@@ -188,7 +188,7 @@ val buyer = scenario("Buyer").exec(Shop.login, Shop.search)
 - `Session` is immutable: never discard the returned `Session`, batch writes with `setAll`, prefer `session("key").validate[T]` over `attributes("key").asInstanceOf[T]`, and never store mutable objects inside `Session` attributes.
 
 ```scala
-// ❌ loses the update and mutates in place
+// ❌ discards the returned Session and chains redundant single-key sets
 session.set("a", 1)
 val nextSession = maybeId.fold(session)(id => session.set("id", id)).set("ok", true)
 
@@ -237,7 +237,7 @@ override def execute(session: Session): Unit =
 ## Do not overdo it
 
 - No type for a single branch.
-- Prefer `@tailrec` over `var` or `while`; keep a `var` or `while` only where it is genuinely the plainest form, with a `// Justification:` line above `// scalafix:ok`.
+- Prefer `@tailrec` over `var` or `while`; keep a `var` or `while` only where it is genuinely the plainest form, documenting why in the enclosing declaration's Scaladoc and leaving a bare `// scalafix:ok` on the line.
 - No cats or ZIO for a couple of places.
 
 ## Also
@@ -247,6 +247,6 @@ override def execute(session: Session): Unit =
 
 ## Enforcement
 
-CI runs Scalafix on the plugin, not on the projects under `examples/`. In main code (`.scalafix.conf`) it bans `var`, `while`, `val` patterns, `scala.collection.mutable`, `return`, casts and type tests, finalizers, XML literals, `== null` and `!= null`, `Thread.sleep`, and `println(`. In test code (`.scalafix-test.conf`), which waits on a real broker, polls and probes nulls on purpose, it bans `return`, finalizers, XML literals, `val` patterns, and auto-tupling. In both it runs `NoAutoTupling`, checks import order and removes unused imports (`OrganizeImports.removeUnused = true`, `RemoveUnused.imports = false`), flags unused privates and locals, and checks declared types of public members. `sbt scalafixAll scalafmtAll` applies the fixes. The other rules here, such as no `.get`, no `catch Throwable`, and Gatling `Action`/`Session`/`Check` invariants, are for review.
+CI runs Scalafix on the plugin, not on the projects under `examples/`. In main code (`.scalafix.conf`) it bans `var`, `while`, top-level refutable `val` patterns (`val Some(x) = ...`, `val h :: t = ...`; tuple destructuring is allowed), `collection.mutable`, `return`, casts and type tests, finalizers, XML literals, `== null` and `!= null`, `Thread.sleep`, and `println(`. In test code (`.scalafix-test.conf`), which waits on a real broker, polls and probes nulls on purpose, it bans `return`, finalizers, XML literals, top-level refutable `val` patterns, and auto-tupling. In both it runs `NoAutoTupling` (backed by `-Xlint:adapted-args`), checks import order and removes unused imports (`OrganizeImports.removeUnused = true`, `RemoveUnused.imports = false`), flags unused privates and locals, and checks declared types of public members. `sbt scalafixAll scalafmtAll` applies the fixes. The other rules here, such as no `.get`, no `catch Throwable`, and Gatling `Action`/`Session`/`Check` invariants, are for review.
 
-A suppression is a bare `// scalafix:ok <Rule>` on the line with a preceding `// Justification:` line, only where a Java or Gatling signature leaves no other way or where justified mutability is unavoidable.
+A suppression is a bare `// scalafix:ok <Rule>` on the line, with its rationale documented in the enclosing declaration's Scaladoc (never as an explanatory comment inside a method body), only where a Java or Gatling signature leaves no other way or where justified mutability is unavoidable.

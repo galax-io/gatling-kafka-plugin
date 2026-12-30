@@ -30,6 +30,7 @@ val strictScalacOptions = Seq(
   "-feature",
   "-unchecked",
   "-Wunused:imports,privates,locals,patvars,nowarn",
+  "-Xlint:adapted-args",
   "-language:implicitConversions",
   "-language:higherKinds",
   "-language:existentials",
@@ -66,13 +67,17 @@ lazy val benchmarks = (project in file("benchmarks"))
   .enablePlugins(JmhPlugin)
   .dependsOn(root)
   .settings(
-    name                                  := "gatling-kafka-plugin-benchmarks",
-    scalaVersion                          := scalaV,
-    publish / skip                        := true,
-    mimaFailOnNoPrevious                  := false,
-    mimaPreviousArtifacts                 := Set.empty,
-    coverageEnabled                       := false,
-    Compile / scalafix / unmanagedSources := Seq.empty,
+    name                     := "gatling-kafka-plugin-benchmarks",
+    scalaVersion             := scalaV,
+    semanticdbEnabled        := true,
+    semanticdbVersion        := scalafixSemanticdb.revision,
+    Compile / scalafixConfig := Some(file(".scalafix-test.conf")),
+    publish / skip           := true,
+    mimaFailOnNoPrevious     := false,
+    mimaPreviousArtifacts    := Set.empty,
+    coverageEnabled          := false,
+    scalacOptions ++= strictScalacOptions,
+    Compile / scalacOptions += "-Wconf:cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*:s",
     resolvers ++= Seq(
       "Confluent" at "https://packages.confluent.io/maven/",
     ),
@@ -231,21 +236,16 @@ checkPublishedPom := {
 // dependency bump is exactly the change whose author will not think to run a bespoke check.
 // `test` is an input task since sbt 2 (it now runs through `testQuick`), so this reassigns it with
 // `.evaluated` rather than `dependsOn(...).value`.
-Test / test := {
+root / Test / test := {
   checkPublishedPom.value
-  (Test / test).evaluated
+  (root / Test / test).evaluated
 }
 
-// And gate the tasks that actually produce the artifact. Relying on `test` running first is a property
-// of one workflow file, not of the build: `publishSigned` from a laptop, or a workflow edit that
-// parallelises the test and release steps, would otherwise publish an unchecked POM — and a Sonatype
-// release cannot be withdrawn.
-// `publishSigned` is what `ci-release` actually calls, so gating it is the point of this block; it
-// comes from sbt-pgp rather than sbt core, hence the qualified key.
-publish                                   := publish.dependsOn(checkPublishedPom).value
-publishLocal                              := publishLocal.dependsOn(checkPublishedPom).value
-publishM2                                 := publishM2.dependsOn(checkPublishedPom).value
-com.jsuereth.sbtpgp.PgpKeys.publishSigned := com.jsuereth.sbtpgp.PgpKeys.publishSigned.dependsOn(checkPublishedPom).value
+root / publish                                   := (root / publish).dependsOn(checkPublishedPom).value
+root / publishLocal                              := (root / publishLocal).dependsOn(checkPublishedPom).value
+root / publishM2                                 := (root / publishM2).dependsOn(checkPublishedPom).value
+root / com.jsuereth.sbtpgp.PgpKeys.publishSigned :=
+  (root / com.jsuereth.sbtpgp.PgpKeys.publishSigned).dependsOn(checkPublishedPom).value
 
 // Every spec under `integration/` starts its own single-node Kafka through Testcontainers, and sbt
 // runs suites in parallel by default — so the peak broker count is the suite count, not anything the

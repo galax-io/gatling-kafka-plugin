@@ -116,7 +116,7 @@ jobs:
       - name: Cache Coursier
         uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
       - name: Scalafix Check
-        run: sbt "scalafixAll --check"
+        run: sbt "scalafixAll --check" "benchmarks/scalafix --check"
 
   test:
     name: Lint, Compile & Test
@@ -181,7 +181,7 @@ jobs:
       # installed (scripts/install-hooks.sh).
       - name: Check Formatting
         run: |
-          sbt scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll
+          sbt scalafmtCheckAll benchmarks/scalafmtCheckAll scalafmtSbtCheck javafmtCheckAll
           (cd examples/scala && sbt -batch --server scalafmtCheckAll scalafmtSbtCheck)
 
       - name: Check Formatting of the Java and Kotlin examples
@@ -190,7 +190,7 @@ jobs:
           (cd examples/kotlin && ./gradlew spotlessCheck --console=plain)
 
       - name: Compile
-        run: sbt clean compile
+        run: sbt clean compile benchmarks/Jmh/compile
 
       - name: Binary compatibility (MiMa)
         run: sbt mimaReportBinaryIssues

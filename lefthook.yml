@@ -12,7 +12,7 @@ pre-commit:
       glob: "*.{scala,sbt}"
       exclude:
         - "examples/**"
-      run: sbt -batch --server scalafmtAll scalafmtSbt
+      run: sbt -batch --server scalafmtAll benchmarks/scalafmtAll scalafmtSbt
       stage_fixed: true
     - name: scala-examples
       root: "examples/scala/"

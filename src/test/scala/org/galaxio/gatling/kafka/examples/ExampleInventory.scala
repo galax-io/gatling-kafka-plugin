@@ -136,7 +136,7 @@ object ExampleInventory {
         // with reality for the rest of the block.
         val end  = text.indexOf(TripleQuote, i + TripleQuote.length)
         val stop = if (end < 0) text.length else end + TripleQuote.length
-        out.append(text, i, stop)
+        out.underlying.append(text, i, stop)
         i = stop
       } else if (c == '\\' && inStr) { out.append(c); escape = true; i += 1 }
       else if (c == '"') { out.append(c); inStr = !inStr; i += 1 }

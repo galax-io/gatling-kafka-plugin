@@ -12,7 +12,7 @@ Scala 2.13.18 on sbt 2.0.12, Java 17+ (CI: Temurin 17), Gatling 3.13.5 (`Provide
 
 ## Structure
 
-`src/main/scala/org/galaxio/gatling/kafka/` -> the Scala DSL and runtime: `protocol/` protocol model, builders, Gatling wiring and producer and consumer settings, `actions/` publish-only and request-reply actions and builders, `client/` sender, dynamic consumer, message tracker and tracker pool, `checks/` check materialization, Avro body checks, message preparer and DSL helpers, `request/` message model, serialization implicits and request builder DSL; `src/main/java/org/galaxio/gatling/kafka/javaapi/` -> the Java/Kotlin facade; `src/test/scala/` -> unit specs, integration specs and test simulations; `examples/{scala,java,kotlin}/` -> one consumer project per language, each running its examples against the published artifact; `docker-compose.kafka.yml` -> the local Kafka stack.
+`src/main/scala/org/galaxio/gatling/kafka/` -> the Scala DSL and runtime: `protocol/` protocol model, builders, Gatling wiring and producer and consumer settings, `actions/` publish-only and request-reply actions and builders, `client/` sender, dynamic consumer, message tracker and tracker pool, `checks/` check materialization, Avro body checks, message preparer and DSL helpers, `request/` message model, serialization implicits and request builder DSL; `src/main/java/org/galaxio/gatling/kafka/javaapi/` -> the Java/Kotlin facade; `src/test/scala/` -> unit specs, integration specs and test simulations; `examples/{scala,java,kotlin}/` -> one consumer project per language, each running its examples against the published artifact; `docker-compose.kafka.yml` -> the local Kafka stack; `benchmarks/` -> unaggregated `sbt-jmh` subproject (`sbt "benchmarks/Jmh/run"`).
 
 ## Architecture
 

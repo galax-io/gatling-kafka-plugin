@@ -486,6 +486,10 @@ final class KafkaMessageTrackerPool(
         onFailure(e)
     }
 
+  /** Atomically inserts or increments a tracker under the outer bin lock so a concurrent sweep cannot remove the topic entry in
+    * between. The actor is spawned inside the inner `compute` so losing racers never leave an orphaned actor running its
+    * periodic timeout scan; spawning does not touch `trackers`, so it is safe under the bin lock.
+    */
   private def registerTracker(
       producerTopic: String,
       consumerTopic: String,
@@ -499,8 +503,6 @@ final class KafkaMessageTrackerPool(
         case None     => withProducerTopic(producerTopic)
       }
 
-    // Atomic insert-or-increment under the outer bin lock so a concurrent
-    // sweep cannot remove the outer entry between get-or-create and insert.
     var result: ActorRef[KafkaMessageTracker.TrackerMessage] = null // scalafix:ok DisableSyntax.var
     trackers.compute(
       consumerTopic,
@@ -515,11 +517,6 @@ final class KafkaMessageTrackerPool(
                 result = existingEntry.actor
                 existingEntry
               case None                =>
-                // Started here rather than before the compute: acquisition no longer blocks, so N
-                // concurrent first uses of a topic all reach this point, and every loser of the race
-                // would otherwise leave behind a started actor that nothing ever stops — each one
-                // still running its own periodic timeout scan. Creating the actor does not touch
-                // `trackers`, so it is safe under the bin lock.
                 val newActor = actorSystem.actorOf(
                   KafkaMessageTracker.actor(
                     genName(trackerName),

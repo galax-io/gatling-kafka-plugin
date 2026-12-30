@@ -13,26 +13,33 @@ import scala.annotation.nowarn
 @nowarn("cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*")
 class KafkaHotPathBenchmark extends JmhBenchmark {
 
-  private val keyBytes: Array[Byte]   = "order-42".getBytes(StandardCharsets.UTF_8)
-  private val valueBytes: Array[Byte] = """{"id":42,"status":"ok"}""".getBytes(StandardCharsets.UTF_8)
+  var keyBytes: Array[Byte]   = "order-42".getBytes(StandardCharsets.UTF_8)
+  var valueBytes: Array[Byte] = """{"id":42,"status":"ok"}""".getBytes(StandardCharsets.UTF_8)
 
-  private val headers: Headers = {
+  var headers: Headers = {
     val h = new RecordHeaders()
     h.add("trace-id", "trace-123".getBytes(StandardCharsets.UTF_8))
     h.add("tenant", "acme".getBytes(StandardCharsets.UTF_8))
     h
   }
 
-  private val messageNoHeaders: KafkaProtocolMessage =
+  var messageNoHeaders: KafkaProtocolMessage =
     KafkaProtocolMessage(keyBytes, valueBytes, "input-topic", "output-topic", None)
 
-  private val messageWithHeaders: KafkaProtocolMessage =
+  var messageWithHeaders: KafkaProtocolMessage =
     KafkaProtocolMessage(keyBytes, valueBytes, "input-topic", "output-topic", Some(headers))
 
-  private val consumerRecord: ConsumerRecord[Array[Byte], Array[Byte]] =
+  var consumerRecord: ConsumerRecord[Array[Byte], Array[Byte]] =
     new ConsumerRecord[Array[Byte], Array[Byte]]("output-topic", 0, 100L, keyBytes, valueBytes)
 
-  private val inputTopic: Option[String] = Some("input-topic")
+  var consumerRecordWithHeaders: ConsumerRecord[Array[Byte], Array[Byte]] = {
+    val record = new ConsumerRecord[Array[Byte], Array[Byte]]("output-topic", 0, 101L, keyBytes, valueBytes)
+    record.headers().add("trace-id", "trace-123".getBytes(StandardCharsets.UTF_8))
+    record.headers().add("tenant", "acme".getBytes(StandardCharsets.UTF_8))
+    record
+  }
+
+  var inputTopic: Option[String] = Some("input-topic")
 
   @Benchmark
   def toProducerRecordNoHeaders(): ProducerRecord[Array[Byte], Array[Byte]] =
@@ -45,4 +52,8 @@ class KafkaHotPathBenchmark extends JmhBenchmark {
   @Benchmark
   def fromConsumerRecord(): KafkaProtocolMessage =
     KafkaProtocolMessage.from(consumerRecord, inputTopic)
+
+  @Benchmark
+  def fromConsumerRecordWithHeaders(): KafkaProtocolMessage =
+    KafkaProtocolMessage.from(consumerRecordWithHeaders, inputTopic)
 }
