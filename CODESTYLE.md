@@ -71,7 +71,7 @@ for {
 } yield Order(id, amount)
 ```
 
-Keep one monad per `for` (lift `Option`/`Try`/`Either` into `Validation` explicitly) and keep `yield` pure. Do not put refutable patterns (`Some(x) <-`, `(a, b) <-`) left of `<-` on `Validation` or `Either`: a mismatch turns into a generic `Failure` rather than a domain error.
+Keep one monad per `for` (lift `Option`/`Try`/`Either` into `Validation` explicitly) and keep `yield` pure. Do not put a refutable pattern such as `Some(x)` left of `<-`: on `Validation` a mismatch turns into a generic `Failure` rather than a domain error. `Either` has no `withFilter`, so there neither that nor a tuple pattern `(a, b) <-` compiles.
 
 ## The invalid cannot be built
 
