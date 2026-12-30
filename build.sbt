@@ -30,6 +30,7 @@ val strictScalacOptions = Seq(
   "-feature",
   "-unchecked",
   "-Wunused:imports,privates,locals,patvars,nowarn",
+  "-Xlint:adapted-args",
   "-language:implicitConversions",
   "-language:higherKinds",
   "-language:existentials",
@@ -60,6 +61,28 @@ lazy val root = (project in file("."))
     // Binary-compatibility check against the latest published release.
     mimaPreviousArtifacts                  := Set(organization.value %% name.value % "2.2.0"),
     scalacOptions ++= strictScalacOptions,
+  )
+
+lazy val benchmarks = (project in file("benchmarks"))
+  .enablePlugins(JmhPlugin)
+  .dependsOn(root)
+  .settings(
+    name                     := "gatling-kafka-plugin-benchmarks",
+    scalaVersion             := scalaV,
+    semanticdbEnabled        := true,
+    semanticdbVersion        := scalafixSemanticdb.revision,
+    Compile / scalafixConfig := Some(file(".scalafix-test.conf")),
+    publish / skip           := true,
+    mimaFailOnNoPrevious     := false,
+    mimaPreviousArtifacts    := Set.empty,
+    coverageEnabled          := false,
+    scalacOptions ++= strictScalacOptions,
+    Compile / scalacOptions += "-Wconf:cat=deprecation&origin=org\\.galaxio\\.gatling\\.kafka\\..*:s",
+    resolvers ++= Seq(
+      "Confluent" at "https://packages.confluent.io/maven/",
+    ),
+    dependencyOverrides ++= kafkaOverrides,
+    libraryDependencies ++= (gatling ++ Seq(avro4s, avroSerdes, avroSerializers)).map(_.withConfigurations(Some("compile"))),
   )
 
 // ---------------------------------------------------------------------------------------------
@@ -213,21 +236,16 @@ checkPublishedPom := {
 // dependency bump is exactly the change whose author will not think to run a bespoke check.
 // `test` is an input task since sbt 2 (it now runs through `testQuick`), so this reassigns it with
 // `.evaluated` rather than `dependsOn(...).value`.
-Test / test := {
+root / Test / test := {
   checkPublishedPom.value
-  (Test / test).evaluated
+  (root / Test / test).evaluated
 }
 
-// And gate the tasks that actually produce the artifact. Relying on `test` running first is a property
-// of one workflow file, not of the build: `publishSigned` from a laptop, or a workflow edit that
-// parallelises the test and release steps, would otherwise publish an unchecked POM — and a Sonatype
-// release cannot be withdrawn.
-// `publishSigned` is what `ci-release` actually calls, so gating it is the point of this block; it
-// comes from sbt-pgp rather than sbt core, hence the qualified key.
-publish                                   := publish.dependsOn(checkPublishedPom).value
-publishLocal                              := publishLocal.dependsOn(checkPublishedPom).value
-publishM2                                 := publishM2.dependsOn(checkPublishedPom).value
-com.jsuereth.sbtpgp.PgpKeys.publishSigned := com.jsuereth.sbtpgp.PgpKeys.publishSigned.dependsOn(checkPublishedPom).value
+root / publish                                   := (root / publish).dependsOn(checkPublishedPom).value
+root / publishLocal                              := (root / publishLocal).dependsOn(checkPublishedPom).value
+root / publishM2                                 := (root / publishM2).dependsOn(checkPublishedPom).value
+root / com.jsuereth.sbtpgp.PgpKeys.publishSigned :=
+  (root / com.jsuereth.sbtpgp.PgpKeys.publishSigned).dependsOn(checkPublishedPom).value
 
 // Every spec under `integration/` starts its own single-node Kafka through Testcontainers, and sbt
 // runs suites in parallel by default — so the peak broker count is the suite count, not anything the
@@ -245,7 +263,7 @@ com.jsuereth.sbtpgp.PgpKeys.publishSigned := com.jsuereth.sbtpgp.PgpKeys.publish
 // running in parallel.
 Global / concurrentRestrictions += Tags.limit(Tags.Test, 2)
 
-Gatling / javaOptions := overrideDefaultJavaOptions(
+root / Gatling / javaOptions := overrideDefaultJavaOptions(
   "--add-opens=java.base/java.util=ALL-UNNAMED",
   "--add-opens=java.base/java.lang=ALL-UNNAMED",
 )
@@ -267,7 +285,7 @@ Gatling / javaOptions := overrideDefaultJavaOptions(
 //
 // Sequentially, not in parallel: the simulations share one broker, and two of them running at once
 // is exactly the cross-attribution hazard the request-reply matcher exists to prevent.
-Gatling / parallelExecution := false
+root / Gatling / parallelExecution := false
 
 // One forked JVM per simulation. sbt's default puts every test of a configuration in a single group, so
 // `Gatling / test` would otherwise run every harness in one JVM — letting KafkaConcurrencyLoadTest
@@ -283,12 +301,14 @@ Gatling / parallelExecution := false
 // `Tests.Group` (its `TestDefinition`s carry a `Fingerprint`) has none and cannot honestly be given
 // one. Opting out is correct here regardless — this task's result is only ever consumed within the
 // same build reload, never worth persisting across runs.
-Gatling / testGrouping := Def.uncached {
-  (Gatling / definedTests).value.map { test =>
+root / Gatling / testGrouping := Def.uncached {
+  (root / Gatling / definedTests).value.map { test =>
     Tests.Group(
       name = test.name,
       tests = Seq(test),
-      runPolicy = Tests.SubProcess((Gatling / forkOptions).value.withRunJVMOptions((Gatling / javaOptions).value.toVector)),
+      runPolicy = Tests.SubProcess(
+        (root / Gatling / forkOptions).value.withRunJVMOptions((root / Gatling / javaOptions).value.toVector),
+      ),
     )
   }
 }

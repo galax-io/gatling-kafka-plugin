@@ -4,7 +4,7 @@ import io.gatling.commons.stats.{KO, OK, Status}
 import io.gatling.commons.util.Clock
 import io.gatling.commons.validation.Failure
 import io.gatling.core.action.Action
-import io.gatling.core.actor.{Actor, Behavior, Cancellable}
+import io.gatling.core.actor.{Actor, Behavior, Cancellable, Effect}
 import io.gatling.core.check.Check
 import io.gatling.core.session.Session
 import io.gatling.core.stats.StatsEngine
@@ -14,7 +14,7 @@ import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaMatcher
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage
 import org.galaxio.gatling.kafka.{KafkaCheck, KafkaLogging}
 
-import scala.collection.mutable
+import scala.collection.mutable // scalafix:ok DisableSyntax.mutableCollection
 import scala.concurrent.duration.DurationInt
 import scala.util.control.NonFatal
 
@@ -142,7 +142,9 @@ object KafkaMessageTracker {
   private def matchKeyFor(m: Array[Byte]): MatchKey = new MatchKey(m)
 }
 
-/** Actor to record request and response Kafka Events, publishing data to the Gatling core DataWriter
+/** Actor to record request and response Kafka Events, publishing data to the Gatling core DataWriter.
+  *
+  * Uses actor-confined mutable `sentMessages` and reusable `timedOutMessages` buffers on its single-threaded mailbox.
   */
 @deprecated(
   "Internal transport layer; will be replaced in gatling-kafka-plugin 3.0.0 by ProducerDispatch and TopicIntake.",
@@ -267,90 +269,96 @@ class KafkaMessageTracker[K, V](
       }
     } finally published.onComplete()
 
+  /** Registers requests before handing them to the producer so replies cannot arrive before their record exists (issue #191).
+    */
   override def init(): Behavior[TrackerMessage] = {
-    // The request is registered here, before it is handed to the producer, so a reply cannot be looked
-    // up before the record for it exists (issue #191). The acknowledgement timestamp is not known yet
     case messageSent: MessagePublished if Option(messageSent.matchId).isEmpty =>
-      // The table cannot hold this safely: `Arrays.equals(null, null)` is true, so two of these would
-      // alias each other and re-create issue #167 one key over. The sending side rejects such a request
-      // before it gets here, so this is the symmetric guard to the one `MessageConsumed` already has —
-      // reject at both edges rather than trusting a caller a layer away.
-      logger.error("Refusing to register a request with no match id; it could not be correlated to any reply")
+      handleMissingMatchId(messageSent)
+      stay
+    case messageSent: MessagePublished                                        =>
+      handlePublished(messageSent)
+      stay
+    case SendFailed(matchId, errorMessage, token, _)                          =>
+      handleSendFailed(matchId, errorMessage, token)
+      stay
+    case MessageConsumed(receivedTimestamp, forTransformMessage)              =>
+      handleConsumed(receivedTimestamp, forTransformMessage)
+      stay
+    case ConsumerFailure(errorMessage)                                        =>
+      handleConsumerFailure(errorMessage)
+      stay
+    case TimeoutScan                                                          =>
+      handleTimeoutScan()
+      stay
+    case Stop(reason)                                                         =>
+      handleStop(reason)
+  }
+
+  /** Rejects a null match id at the tracker edge because `Arrays.equals(null, null)` is true (issue #167). */
+  private def handleMissingMatchId(messageSent: MessagePublished): Unit = {
+    logger.error("Refusing to register a request with no match id; it could not be correlated to any reply")
+    failPending(
+      messageSent,
+      clock.nowMillis,
+      "Cannot correlate a reply: this request was registered with no match id",
+      Some(KafkaRequestFailureMessages.RejectionKind.NoCorrelationId),
+    )
+  }
+
+  /** Explicitly fails any displaced in-flight request sharing the same match id so its reference is never leaked. */
+  private def handlePublished(messageSent: MessagePublished): Unit = {
+    val key = matchKeyFor(messageSent.matchId)
+    if (logger.underlying.isDebugEnabled) {
+      logger.debug("Published with MatchId: {}", describeBytes(messageSent.matchId))
+    }
+    sentMessages.remove(key).foreach { displaced =>
       failPending(
-        messageSent,
+        displaced,
         clock.nowMillis,
-        "Cannot correlate a reply: this request was registered with no match id",
-        Some(KafkaRequestFailureMessages.RejectionKind.NoCorrelationId),
+        s"Match id reused while a request was still in flight on it (${describeBytes(messageSent.matchId)}); " +
+          "give each request-reply a distinct key, or match on a field that is unique per request",
       )
-      stay
+    }
+    sentMessages += key -> messageSent
+    if (messageSent.replyTimeout > 0) {
+      triggerPeriodicTimeoutScan()
+    }
+  }
 
-    case messageSent: MessagePublished =>
-      val key = matchKeyFor(messageSent.matchId)
-      if (logger.underlying.isDebugEnabled) {
-        logger.debug("Published with MatchId: {}", describeBytes(messageSent.matchId))
-      }
-      // A match id already in flight would otherwise be overwritten silently, and the displaced request
-      // would never be completed by any path: no success, no failure, no continuation, and its channel
-      // reference never released. Fail it explicitly instead — losing a request to a reused correlation
-      // id is a defect in the simulation, and it has to be visible as one.
-      sentMessages.remove(key).foreach { displaced =>
-        failPending(
-          displaced,
-          clock.nowMillis,
-          s"Match id reused while a request was still in flight on it (${describeBytes(messageSent.matchId)}); " +
-            "give each request-reply a distinct key, or match on a field that is unique per request",
+  /** Matches delivery failures by `token` so a late failure never displaces a newer request reusing the same key.
+    *
+    * When the entry is already gone, logs a warning explaining that the earlier timeout was actually a delivery failure.
+    */
+  private def handleSendFailed(matchId: Array[Byte], errorMessage: String, token: Long): Unit = {
+    val key = matchKeyFor(matchId)
+    sentMessages.get(key).filter(_.token == token) match {
+      case Some(pending) =>
+        sentMessages.remove(key)
+        logger.error("Delivery failed for {}: {}", describeBytes(matchId), errorMessage)
+        failPending(pending, clock.nowMillis, errorMessage, Some(KafkaRequestFailureMessages.RejectionKind.NotDelivered))
+      case None          =>
+        logger.warn(
+          "Delivery failed for {} after its request had already been reported: {}. " +
+            "The reply timeout is shorter than the producer's delivery.timeout.ms, so this request was " +
+            "reported as a reply timeout rather than as this failure.",
+          describeBytes(matchId),
+          errorMessage,
         )
-      }
-      sentMessages += key -> messageSent
-      if (messageSent.replyTimeout > 0) {
-        triggerPeriodicTimeoutScan()
-      }
-      stay
+    }
+  }
 
-    case SendFailed(matchId, errorMessage, token, _) =>
-      val key = matchKeyFor(matchId)
-      // Same token check: without it a late delivery failure removes and fails whichever request now
-      // holds the key, reporting it with an unrelated error while the request that actually failed is
-      // never completed at all.
-      sentMessages.get(key).filter(_.token == token) match {
-        case Some(pending) =>
-          sentMessages.remove(key)
-          logger.error("Delivery failed for {}: {}", describeBytes(matchId), errorMessage)
-          failPending(pending, clock.nowMillis, errorMessage, Some(KafkaRequestFailureMessages.RejectionKind.NotDelivered))
-        case None          =>
-          // The request is already gone — almost always because its reply timeout is shorter than the
-          // producer's delivery timeout, so it was reported as unanswered long before delivery gave up.
-          // The stats entry cannot be amended, so say plainly in the log that the earlier timeout for
-          // this request was really a delivery failure; otherwise a broker outage reads as a slow
-          // system under test.
-          logger.warn(
-            "Delivery failed for {} after its request had already been reported: {}. " +
-              "The reply timeout is shorter than the producer's delivery.timeout.ms, so this request was " +
-              "reported as a reply timeout rather than as this failure.",
-            describeBytes(matchId),
-            errorMessage,
-          )
-      }
-      stay
-
-    // message was received; publish stats and remove from the map
-    case MessageConsumed(receivedTimestamp, forTransformMessage) =>
-      val message = responseTransformer.map(_(forTransformMessage)).getOrElse(forTransformMessage)
-      val replyId = messageMatcher.responseMatch(message)
-      if (Option(replyId).isEmpty) {
-        // A reply arrived and cannot be placed. Recorded here so the timeout it causes can say so, rather
-        // than leaving the run to claim the system under test never answered (issue #228).
+  /** Correlates an incoming reply with its pending request.
+    *
+    * Guards the WARN log for uncorrelatable replies (issue #228) and omits warnings for absent keys (issue #167), because both
+    * run on the thread that gates reply throughput and SLF4J evaluates arguments eagerly. Removes the entry in one lookup.
+    */
+  private def handleConsumed(receivedTimestamp: Long, forTransformMessage: KafkaProtocolMessage): Unit = {
+    val message = responseTransformer.map(_(forTransformMessage)).getOrElse(forTransformMessage)
+    val replyId = messageMatcher.responseMatch(message)
+    Option(replyId) match {
+      case None     =>
         sawUncorrelatableReply = true
         uncorrelatableReplyCount += 1L
-        // Guarded, and at WARN. For the service issue #228 targets — one answering every request with a
-        // tombstone under value matching — this is not an edge case but the whole steady state, so an
-        // unguarded line here is one ERROR and one `describeBytes` per reply on the thread that gates reply
-        // throughput: the run's own logging becomes the bottleneck it is trying to diagnose. The rule is
-        // the one this file already states for the trace and debug siblings below — SLF4J defers
-        // formatting but not argument evaluation.
-        //
-        // Reports the count and both fields. Naming only the key was misleading on the path that reaches
-        // here most: under value matching the key is present and fine, and the value is what is absent.
         if (logger.underlying.isWarnEnabled) {
           logger.warn(
             "No correlation id in reply #{}: {} could not read one from key={} value={}",
@@ -360,18 +368,10 @@ class KafkaMessageTracker[K, V](
             describeBytes(message.value),
           )
         }
-      } else {
-        // Only the value. An absent key stopped being suspicious when the plugin started publishing one —
-        // a keyless request-reply correlating on the value or a header is a supported shape and the
-        // migration guide recommends it, so warning per reply would put a line on the thread that gates
-        // reply throughput for every message of a normal run (issue #167). A null value still deserves a
-        // mention: it is what breaks body checks (issue #168).
+      case Some(id) =>
         if (Option(message.value).isEmpty && logger.underlying.isDebugEnabled) {
           logger.debug(" --- received message with null value (tombstone)")
         }
-        // Every one of these renders the whole payload, one String per character, and SLF4J's
-        // placeholder form defers formatting but not argument evaluation. Guarded so a reply costs
-        // nothing to log when the level is off — this runs on the thread that gates reply throughput.
         if (logger.underlying.isTraceEnabled) {
           logger.trace(" --- received key={} value={}", describeBytes(message.key), describeBytes(message.value))
         }
@@ -379,63 +379,51 @@ class KafkaMessageTracker[K, V](
           logMessage(s"Record received key=${describeBytes(message.key)}", message)
           logger.debug(
             "Received with MatchId: {}, producerTopic: {}, consumerTopic: {}",
-            describeBytes(replyId),
+            describeBytes(id),
             message.producerTopic,
             message.consumerTopic,
           )
         }
-        // Reported as soon as it arrives, whether or not the acknowledgement has landed. A reply that
-        // matches nothing — one for a request already completed or timed out, a duplicate, or
-        // third-party traffic on a held channel — stays silent, as it always has.
-        //
-        // One map operation: remove returns the record, where get followed by a remove inside the
-        // completion hashed the key twice for no observable difference on a single-threaded actor.
-        sentMessages.remove(matchKeyFor(replyId)).foreach(completeMatched(_, receivedTimestamp, message))
+        sentMessages.remove(matchKeyFor(id)).foreach(completeMatched(_, receivedTimestamp, message))
+    }
+  }
+
+  private def handleConsumerFailure(errorMessage: String): Unit = {
+    val now     = clock.nowMillis
+    logger.error("Consumer failure propagated to tracker: {}", errorMessage)
+    val pending = sentMessages.values.toList
+    sentMessages.clear()
+    pending.foreach(failPending(_, now, s"Consumer failure: $errorMessage"))
+  }
+
+  /** Always clears the reusable `timedOutMessages` buffer in `finally` so a thrown exception cannot replay stale entries. */
+  private def handleTimeoutScan(): Unit = {
+    val now = clock.nowMillis
+    sentMessages.valuesIterator.foreach { p =>
+      val replyTimeout = p.replyTimeout
+      if (replyTimeout > 0 && (now - p.sentTimestamp) > replyTimeout) {
+        timedOutMessages += p
       }
-      stay
-
-    case ConsumerFailure(errorMessage) =>
-      val now     = clock.nowMillis
-      logger.error("Consumer failure propagated to tracker: {}", errorMessage)
-      val pending = sentMessages.values.toList
-      sentMessages.clear()
-      pending.foreach(failPending(_, now, s"Consumer failure: $errorMessage"))
-      stay
-
-    case TimeoutScan =>
-      val now = clock.nowMillis
-      sentMessages.valuesIterator.foreach { p =>
-        val replyTimeout = p.replyTimeout
-        if (replyTimeout > 0 && (now - p.sentTimestamp) > replyTimeout) {
-          timedOutMessages += p
-        }
+    }
+    try
+      for (p <- timedOutMessages) {
+        logger.warn("Did not receive match for {} after {}ms", describeBytes(p.matchId), p.replyTimeout)
+        sentMessages.remove(matchKeyFor(p.matchId))
+        failPending(p, now, replyTimeoutMessage(p.replyTimeout))
       }
-      // Cleared in a finally: the buffer is actor state, and a throw out of the loop would otherwise
-      // leave it populated for the next scan to replay — reporting each stale entry a second time and
-      // releasing its channel a second time, which drives the reference count negative and lets the
-      // idle sweep tear down a channel that still has live requests on it.
-      try
-        for (p <- timedOutMessages) {
-          logger.warn("Did not receive match for {} after {}ms", describeBytes(p.matchId), p.replyTimeout)
-          sentMessages.remove(matchKeyFor(p.matchId))
-          failPending(p, now, replyTimeoutMessage(p.replyTimeout))
-        }
-      finally timedOutMessages.clear()
-      stay
+    finally timedOutMessages.clear()
+  }
 
-    case Stop(reason) =>
-      // Cancelling matters as much as stopping: the scan captures `self`, and Gatling's scheduler is one
-      // thread shared by the whole simulation, so a scan left running keeps firing at a tracker nobody
-      // holds any more and keeps it reachable — the leak would survive almost intact (issue #166).
-      periodicTimeoutScan.foreach(_.cancel())
-      periodicTimeoutScan = None
-      // Anything still pending belongs to a channel that is going away; fail it here rather than leaving
-      // it for a scan that has just been cancelled.
-      val now     = clock.nowMillis
-      val pending = sentMessages.values.toList
-      sentMessages.clear()
-      pending.foreach(failPending(_, now, reason))
-      become(stopped(reason))
+  /** Cancels the periodic scan so the shared scheduler cannot retain a released tracker (issue #166), then fails pending items.
+    */
+  private def handleStop(reason: String): Effect[TrackerMessage] = {
+    periodicTimeoutScan.foreach(_.cancel())
+    periodicTimeoutScan = None
+    val now     = clock.nowMillis
+    val pending = sentMessages.values.toList
+    sentMessages.clear()
+    pending.foreach(failPending(_, now, reason))
+    become(stopped(reason))
   }
 
   /** Behaviour after [[Stop]]: the channel is gone, but a registration may still be in flight from another thread.
@@ -505,7 +493,10 @@ class KafkaMessageTracker[K, V](
         now,
         KO,
         published.next,
-        rejection.fold(published.requestName)(KafkaRequestFailureMessages.rejectedRequestName(published.requestName, _)),
+        rejection match {
+          case Some(kind) => KafkaRequestFailureMessages.rejectedRequestName(published.requestName, kind)
+          case None       => published.requestName
+        },
         Some(message),
         recordGroupTimings = rejection.isEmpty,
       )

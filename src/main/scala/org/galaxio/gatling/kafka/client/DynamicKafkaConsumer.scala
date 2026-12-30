@@ -11,7 +11,6 @@ import java.util.Properties
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
 import java.util.concurrent.{CompletableFuture, ConcurrentHashMap, ConcurrentLinkedQueue, TimeUnit}
 import scala.annotation.tailrec
-import scala.collection.mutable
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
@@ -285,28 +284,33 @@ final class DynamicKafkaConsumer[K, V] private (
     completeAssignedReadiness()
   }
 
+  /** Applies queued subscribe/unsubscribe mutations using immutable sets.
+    *
+    * A `close()` racing `awaitingAssignment.computeIfAbsent` can drain the map in between, leaving a readiness future attached
+    * to a dropped queue; failing it against `subscriptionUnavailable` prevents waiting forever. Any topic removed from the
+    * subscription has its parked readiness futures failed immediately. Emptying the subscription is allowed (`subscribe` with
+    * an empty collection acts as `unsubscribe`), and Kafka ignores `subscribe` when the topic set is unchanged.
+    */
   private def applySubscriptionChanges(): Unit = {
     val currentSubscription = consumer.subscription().asScala.toSet
-    val wanted              = mutable.Set.from(currentSubscription)
-    val removed             = mutable.Set.empty[String]
-    drainChanges {
-      case Subscribe(topic, readiness) =>
-        wanted.add(topic)
-        awaitingAssignment
-          .computeIfAbsent(topic, _ => new ConcurrentLinkedQueue[CompletableFuture[Void]]())
-          .add(readiness)
-        // A close() racing the two calls above can drain the map in between, leaving this entry
-        // attached to a queue nothing holds any more; resolve it here instead of parking forever.
-        subscriptionUnavailable.foreach(readiness.completeExceptionally)
-      case Unsubscribe(topic)          =>
-        wanted.remove(topic)
-        removed.add(topic)
-    }
-    val allTopics           = wanted.toSet
 
-    // Anything dropped from the subscription can never be assigned, so readiness still parked for it
-    // would otherwise wait out the caller's full timeout on a topic nobody is listening to.
-    removed.filterNot(allTopics.contains).foreach { topic =>
+    @tailrec
+    def drain(wanted: Set[String], removed: Set[String]): (Set[String], Set[String]) =
+      Option(topicsQueue.poll()) match {
+        case None                              => (wanted, removed)
+        case Some(Subscribe(topic, readiness)) =>
+          awaitingAssignment
+            .computeIfAbsent(topic, _ => new ConcurrentLinkedQueue[CompletableFuture[Void]]())
+            .add(readiness)
+          subscriptionUnavailable.foreach(readiness.completeExceptionally)
+          drain(wanted + topic, removed)
+        case Some(Unsubscribe(topic))          =>
+          drain(wanted - topic, removed + topic)
+      }
+
+    val (allTopics, removed) = drain(currentSubscription, Set.empty)
+
+    removed.diff(allTopics).foreach { topic =>
       Option(awaitingAssignment.remove(topic)).foreach { abandoned =>
         abandoned.forEach(
           _.completeExceptionally(
@@ -316,11 +320,6 @@ final class DynamicKafkaConsumer[K, V] private (
       }
     }
 
-    // Emptying the subscription is allowed: `subscribe` with an empty collection is defined as
-    // `unsubscribe`, and the poll guard in `run` covers what follows.
-
-    // Kafka ignores a subscribe() whose topic set is unchanged, so only call it on a real change.
-    // Readiness does not depend on the resulting rebalance: it is resolved from the assignment below.
     if (allTopics != currentSubscription) {
       consumer.subscribe(
         allTopics.asJava,

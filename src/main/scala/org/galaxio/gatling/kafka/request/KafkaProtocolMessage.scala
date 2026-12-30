@@ -35,9 +35,11 @@ final case class KafkaProtocolMessage(
     consumerTopic: String,
     headers: Option[Headers] = None,
 ) {
-  def toProducerRecord: ProducerRecord[Array[Byte], Array[Byte]] = {
-    headers.fold(new ProducerRecord(producerTopic, key, value))(hs => new ProducerRecord(producerTopic, null, key, value, hs))
-  }
+  def toProducerRecord: ProducerRecord[Array[Byte], Array[Byte]] =
+    headers match {
+      case Some(hs) => new ProducerRecord(producerTopic, null, key, value, hs)
+      case None     => new ProducerRecord(producerTopic, key, value)
+    }
 }
 
 @deprecated(
