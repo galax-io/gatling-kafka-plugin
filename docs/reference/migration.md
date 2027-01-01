@@ -229,7 +229,7 @@ If at least one reply arrived on the reply topic during the tracker's lifetime f
 | `LazyGenericAvroSerde` | Removed; `Predef.avroSerde` and `KafkaChecks.avroSerde` are `lazy val`s. |
 | `KafkaAttributes.producerTopic` | Changed from `Option[Expression[String]]` to `Expression[String]`. |
 | Java produce-only request name (`kafka("name").topic(...)`) | Now resolves Gatling EL expressions (`#{...}`), matching request-reply. Escape literal braces with `\#{...}`. |
-| `KafkaCheckMaterializer.avroBody` and `KafkaMessagePreparer.avroPreparer` | Removed (unreachable); continue using `KafkaCheckSupport.avroBody` (Scala) and `KafkaDsl.avroBody()` (Java). |
+| `KafkaCheckMaterializer.avroBody` and `KafkaMessagePreparer.avroPreparer` | Removed (unreachable); continue using `KafkaCheckSupport.avroBody` (Scala) and `KafkaDsl.avroBody(serde)` (Java). |
 | `timeout` / `withDefaultTimeout` on `KPProducerSettingsStep` | Removed; call `.timeout(...)` or `.withDefaultTimeout` after `.consumeSettings(...)`, or use `kafka.properties(...)` for produce-only. |
 
 ---

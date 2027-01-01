@@ -28,7 +28,8 @@ import org.galaxio.gatling.kafka.javaapi.KafkaDsl.*
 | Method | Signature | Returns |
 |---|---|---|
 | `simpleCheck` | `public static io.gatling.javaapi.core.CheckBuilder simpleCheck(Function<KafkaProtocolMessage, Boolean> f)` | `CheckBuilder` with type `KafkaCheckType.Simple` |
-| `avroBody` | `public static CheckBuilder.Find<Object, KafkaProtocolMessage, GenericRecord> avroBody()` | Scala `CheckBuilder.Find` backed by `KafkaChecks.avroSerde()` |
+| `avroBody` | `public static CheckBuilder.Find<Object, KafkaProtocolMessage, GenericRecord> avroBody()` | Scala `CheckBuilder.Find` backed by `KafkaChecks.avroSerde()`; `RequestReplyBuilder.check` does not accept it |
+| `avroBody` | `public static <T> io.gatling.javaapi.core.CheckBuilder.Find<T> avroBody(Serde<T> serde)` | `CheckBuilder.Find<T>` with type `KafkaCheckType.Simple`: the reply read with `serde`, for `RequestReplyBuilder.check` |
 
 #### Expression Builders
 

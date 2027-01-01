@@ -13,7 +13,9 @@ import org.apache.avro.generic.GenericData
 import org.apache.avro.generic.GenericRecord
 import org.apache.kafka.clients.producer.ProducerConfig
 import org.apache.kafka.common.serialization.Deserializer
+import org.apache.kafka.common.serialization.Serdes
 import org.apache.kafka.common.serialization.Serializer
+import org.galaxio.gatling.kafka.javaapi.KafkaDsl.avroBody
 import org.galaxio.gatling.kafka.javaapi.KafkaDsl.kafka
 import java.time.Duration
 
@@ -89,6 +91,11 @@ class AvroClassWithRequestReplySimulation : Simulation() {
             .requestTopic("ex.kotlin.avrorr.t")
             .replyTopic("ex.kotlin.avrorr.t")
             .send("key", ingredient(), String::class.java, GenericRecord::class.java, ser, de)
+            .check(
+                avroBody(Serdes.serdeFrom(ser, de))
+                    .transform { record -> record["name"].toString() }
+                    .`is`("Cheese"),
+            )
 
     init {
         setUp(scenario("Kafka RequestReply Avro").exec(kafkaMessage).injectOpen(atOnceUsers(1)))

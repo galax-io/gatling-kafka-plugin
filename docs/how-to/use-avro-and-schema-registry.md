@@ -141,6 +141,22 @@ kafka("RequestReply")
     .send("key", ingredient(), String.class, GenericRecord.class, ser, de);
 ```
 
+To check the reply, pass a `Serde` that reads it to `KafkaDsl.avroBody`, and turn the record into the value to compare:
+
+```java
+kafka("RequestReply")
+    .requestReply()
+    .requestTopic("ex.java.avrorr.t")
+    .replyTopic("ex.java.avrorr.t")
+    .send("key", ingredient(), String.class, GenericRecord.class, ser, de)
+    .check(
+        avroBody(Serdes.serdeFrom(ser, de))
+            .transform(record -> record.get("name").toString())
+            .is("Cheese"));
+```
+
+Without a condition the check only requires the reply to be readable. A reply without a value, or one the `Serde` cannot read, fails the request even with `optional()` or `withDefault(...)`. Kotlin calls the same method.
+
 See the complete runnable examples in [Scala Avro4s](../../examples/scala/src/test/scala/org/galaxio/examples/scalaapi/Avro4sSimulation.scala), [Scala Request-Reply Avro](../../examples/scala/src/test/scala/org/galaxio/examples/scalaapi/AvroClassWithRequestReplySimulation.scala), [Java Request-Reply Avro](../../examples/java/src/test/java/org/galaxio/examples/javaapi/AvroClassWithRequestReplySimulation.java), and [Kotlin Request-Reply Avro](../../examples/kotlin/src/gatling/kotlin/org/galaxio/examples/kotlinapi/AvroClassWithRequestReplySimulation.kt).
 
 ## Download schemas with sbt
