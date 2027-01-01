@@ -11,6 +11,7 @@ import io.gatling.core.session.Session;
 
 import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.common.serialization.Deserializer;
+import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.common.serialization.Serializer;
 import org.apache.kafka.common.utils.Bytes;
@@ -35,6 +36,7 @@ import org.galaxio.gatling.kafka.request.KafkaProtocolMessage;
 import scala.Function1;
 
 import java.nio.ByteBuffer;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -288,11 +290,34 @@ public final class KafkaDsl {
     }
 
     /**
+     * The Scala check builder of an Avro reply, which {@code check} of a Java request-reply does
+     * not accept: use {@link #avroBody(Serde)} there.
+     *
      * @deprecated Will be replaced in gatling-kafka-plugin 3.0.0 by a new immutable API.
      */
     @Deprecated(since = "2.3.0", forRemoval = true)
     public static CheckBuilder.Find<Object, KafkaProtocolMessage, GenericRecord> avroBody() {
         return new KafkaChecks.SimpleChecksScala()
                 .avroBody(org.galaxio.gatling.kafka.javaapi.checks.KafkaChecks.avroSerde());
+    }
+
+    /**
+     * A check of the Avro record a reply holds, read with the given serde, for {@code check} of a
+     * request-reply. The serde decides how the schema is found: one backed by a Schema Registry
+     * must be configured before it is passed here. Without {@code transform} the check only
+     * requires the reply to be readable.
+     *
+     * @param serde reads the payload of the reply
+     * @param <T> the type the serde reads
+     * @deprecated Will be replaced in gatling-kafka-plugin 3.0.0 by a new immutable API.
+     */
+    @Deprecated(since = "2.3.0", forRemoval = true)
+    public static <T> io.gatling.javaapi.core.CheckBuilder.Find<T> avroBody(Serde<T> serde) {
+        return new io.gatling.javaapi.core.CheckBuilder.Find.Default<>(
+                new KafkaChecks.SimpleChecksScala()
+                        .avroBody(Objects.requireNonNull(serde, "serde")),
+                KafkaCheckType.Simple,
+                Object.class,
+                Function.identity());
     }
 }
