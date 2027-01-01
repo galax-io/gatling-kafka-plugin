@@ -281,7 +281,8 @@ Mixed into `KafkaDsl` (`org.galaxio.gatling.kafka.Predef._`).
 | `javaIntegerSerde` | `Serde[java.lang.Integer]` | `Serdes.Integer()` |
 | `uuidSerde` | `Serde[UUID]` | `Serdes.UUID()` |
 | `serdeClass[T]` | `Serde[T]` (requires `implicit schemaRegUrl: String`) | `ConfluentSerdes.schemaRegistrySerde[T](schemaRegUrl)` |
-| `avroSerde` | `implicit lazy val avroSerde: Serde[GenericRecord]` | `ConfluentSerdes.newAvroSerde()` (`GenericAvroSerde`) |
+| `avroSerde` | `implicit lazy val avroSerde: Serde[GenericRecord]` | `ConfluentSerdes.newAvroSerde()` (`GenericAvroSerde`), not configured |
+| `avroSerde[T](schemaRegUrl)` | `def avroSerde[T <: IndexedRecord](schemaRegUrl: String): Serde[T]`, not implicit | As `schemaRegistrySerde`, ready to use. A generated class (`SpecificRecord`) is read as itself, any other `T` as a `GenericRecord` |
 
 - **`ConfluentSerdes`** (`org.galaxio.gatling.kafka.request.ConfluentSerdes`):
   - `def newAvroSerde(): Serde[GenericRecord]` — constructs a new `GenericAvroSerde`. Requires `io.confluent:kafka-streams-avro-serde` on the runtime classpath.
@@ -289,6 +290,7 @@ Mixed into `KafkaDsl` (`org.galaxio.gatling.kafka.Predef._`).
     - `schemaRegUrl`: comma-separated Schema Registry URLs. Spaces around a URL and empty parts are ignored.
     - Subjects: a key's schema is looked up under `<topic>-key`, a value's under `<topic>-value`, also when one instance serves both.
     - Schemas are never registered. A record whose schema is not found is not sent.
+    - Reads a record as `GenericData.Record`, also when `T` is a generated class; `avroSerde[T](schemaRegUrl)` reads it as the class.
     - One `CachedSchemaRegistryClient` (capacity 16), one key serializer, one value serializer and one deserializer are created per instance, on first use, and shared by all threads.
 
 ### `org.galaxio.gatling.kafka.avro4s`

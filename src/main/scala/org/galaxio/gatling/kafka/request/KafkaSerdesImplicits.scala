@@ -1,10 +1,12 @@
 package org.galaxio.gatling.kafka.request
 
-import org.apache.avro.generic.GenericRecord
+import org.apache.avro.generic.{GenericRecord, IndexedRecord}
+import org.apache.avro.specific.SpecificRecord
 import org.apache.kafka.common.serialization.{Serde, Serdes => JSerdes}
 
 import java.nio.ByteBuffer
 import java.util.UUID
+import scala.reflect.ClassTag
 
 trait KafkaSerdesImplicits {
   implicit def stringSerde: Serde[String]                             = JSerdes.String()
@@ -54,5 +56,18 @@ trait KafkaSerdesImplicits {
     since = "2.3.0",
   )
   implicit lazy val avroSerde: Serde[GenericRecord] = ConfluentSerdes.newAvroSerde()
+
+  /** A serde for Avro records whose schema is already registered in the Schema Registry at `schemaRegUrl`: a generated class is
+    * read as itself, a `GenericRecord` as a generic record. Nothing is registered. It needs no `configure`.
+    *
+    * @param schemaRegUrl
+    *   comma-separated Schema Registry base URLs
+    */
+  @deprecated(
+    "Will be replaced in gatling-kafka-plugin 3.0.0 by Codec.* and new reply checks. See the Migration Guide.",
+    since = "2.3.0",
+  )
+  def avroSerde[T <: IndexedRecord](schemaRegUrl: String)(implicit tag: ClassTag[T]): Serde[T] =
+    ConfluentSerdes.registrySerde[T](schemaRegUrl, classOf[SpecificRecord].isAssignableFrom(tag.runtimeClass))
 
 }

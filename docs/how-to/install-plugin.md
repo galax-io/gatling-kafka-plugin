@@ -43,7 +43,7 @@ libraryDependencies += "com.sksamuel.avro4s" %% "avro4s-core" % "4.1.2" % Test
 
 ## Optional: add Confluent Schema Registry artifacts
 
-If your simulation uses Schema Registry-backed Avro (`Predef.avroSerde`, `Predef.serdeClass`, `KafkaDsl.avro`, or `KafkaDsl.avroBody()`), add the Confluent repository and both `provided` artifacts while excluding `org.apache.kafka:kafka-clients`. `KafkaDsl.avroBody(serde)` needs only what your serde needs.
+If your simulation uses Schema Registry-backed Avro (`Predef.avroSerde`, `Predef.serdeClass`, `KafkaDsl.avroSerde`, `KafkaDsl.avro`, or `KafkaDsl.avroBody()`), add the Confluent repository and both `provided` artifacts while excluding `org.apache.kafka:kafka-clients`. `KafkaDsl.avroBody(serde)` needs only what your serde needs.
 
 ### sbt
 

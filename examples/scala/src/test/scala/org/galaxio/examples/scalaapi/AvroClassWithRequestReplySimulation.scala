@@ -90,6 +90,11 @@ class AvroClassWithRequestReplySimulation extends Simulation {
     .requestTopic("ex.scala.avrorr.t")
     .replyTopic("ex.scala.avrorr.t")
     .send[String, MyAvroClass]("key", MyAvroClass("Cheese", 0d, 70d))
+    .check(
+      avroBody[GenericRecord](avroSerde[GenericRecord](schemaRegUrl))
+        .transform(_.get("name").toString)
+        .is("Cheese"),
+    )
 
   // simulation
   setUp(scenario("Kafka RequestReply Avro").exec(kafkaMessage).inject(atOnceUsers(1)))

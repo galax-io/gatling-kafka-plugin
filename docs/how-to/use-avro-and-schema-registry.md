@@ -41,7 +41,24 @@ kafka("rr avro4s").requestReply
 
 ## Option 2: Confluent Schema Registry in Scala
 
-Provide an `implicit val schemaRegUrl: String` (comma-separated URLs are supported, with or without spaces) so `Predef.serdeClass` resolves for your payload type, or define a custom `implicit val serde: Serde[MyType]` wrapping `KafkaAvroSerializer` / `KafkaAvroDeserializer`.
+`avroSerde[T](url)` gives a `Serde[T]` for a class generated from an Avro schema, or for `GenericRecord`, with nothing else to configure. It looks schemas up and never registers them, so [register the schemas](#register-the-schemas) first. A generated class also has to be [trusted by Avro](#trust-your-generated-classes).
+
+```scala
+implicit val orders: Serde[Order] = avroSerde[Order]("http://localhost:9094")
+
+kafka("send order").topic("orders").send[String, Order]("key-1", new Order("42"))
+```
+
+For `GenericRecord`, name your value `avroSerde`. It then hides the plugin's unconfigured `avroSerde`; under any other name the compiler reports the two as ambiguous. It hides the factory too, so in the same class call the factory by its full name, `org.galaxio.gatling.kafka.Predef.avroSerde[...]`.
+
+```scala
+implicit val avroSerde: Serde[GenericRecord] =
+  org.galaxio.gatling.kafka.Predef.avroSerde[GenericRecord]("http://localhost:9094")
+```
+
+`import org.galaxio.gatling.kafka.avro4s._` and an implicit `schemaRegUrl` make a case class ambiguous between `serdeClass` and `avro4s`; `avroSerde[T](url)` needs no implicit URL.
+
+For a type of your own, such as a case class, provide an `implicit val schemaRegUrl: String` (comma-separated URLs are supported, with or without spaces) so `Predef.serdeClass` resolves for your payload type, or define a custom `implicit val serde: Serde[MyType]` wrapping `KafkaAvroSerializer` / `KafkaAvroDeserializer`.
 
 ```scala
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient
@@ -90,15 +107,17 @@ Pass `"auto.register.schemas" -> true` and `"schema.registry.url"` in the config
 If you use `Predef.avroSerde` (`Serde[GenericRecord]`) for `avroBody[GenericRecord]`, configure it before running the scenario:
 
 ```scala
-Predef.avroSerde.configure(Map("schema.registry.url" -> "http://localhost:9094").asJava, false)
+avroSerde.configure(Map("schema.registry.url" -> "http://localhost:9094").asJava, false)
 ```
 
 ### Register the schemas
 
-`Predef.serdeClass` and `ConfluentSerdes.schemaRegistrySerde` do not register schemas. Before the run, register each schema under the subject of the topic you send to:
+`avroSerde[T](url)`, `Predef.serdeClass` and `ConfluentSerdes.schemaRegistrySerde` do not register schemas. Before the run, register each schema under the subject of the topic you send to:
 
 - the value's schema under `<topic>-value`;
 - if the key is Avro too, the key's schema under `<topic>-key`.
+
+The registry is searched for exactly the schema of what you send. For a generated class that is `Order.getClassSchema()`. A class generated with `stringType=String` (the default of the Gradle Avro plugin) has `"avro.java.string": "String"` in that schema, so a `.avsc` without it does not match: register the class schema, or generate the class with `CharSequence` strings.
 
 ```bash
 curl -X POST http://localhost:9094/subjects/orders-key/versions \
@@ -108,9 +127,48 @@ curl -X POST http://localhost:9094/subjects/orders-key/versions \
 
 If a request is not sent because its schema is not found, see [How to diagnose request-reply timeouts, rejections, and offset issues](troubleshoot-failures.md#requests-with-avro-are-not-sent-and-errors-says-the-subject-is-not-found).
 
+### Trust your generated classes
+
+Avro 1.12.2, which the plugin brings, refuses a generated class it was not told to trust, when writing it and when reading it: `SecurityException: Forbidden <class>! This class is not trusted to be included in Avro schemas`. The plugin does not change that setting. Name the packages of your generated classes in the JVM that runs Gatling, separated by commas. `GenericRecord` needs nothing.
+
+sbt:
+
+```scala
+Gatling / javaOptions += "-Dorg.apache.avro.SERIALIZABLE_PACKAGES=com.example.avro"
+```
+
+Maven, in the configuration of `gatling-maven-plugin`:
+
+```xml
+<jvmArgs>
+  <jvmArg>-Dorg.apache.avro.SERIALIZABLE_PACKAGES=com.example.avro</jvmArg>
+</jvmArgs>
+```
+
+Gradle (Kotlin DSL):
+
+```kotlin
+gatling {
+    jvmArgs = jvmArgs + "-Dorg.apache.avro.SERIALIZABLE_PACKAGES=com.example.avro"
+}
+```
+
 ## Option 3: Confluent Schema Registry in Java and Kotlin
 
-Construct a `CachedSchemaRegistryClient`, pass `Serializer<GenericRecord>` and `Deserializer<GenericRecord>` (or use `KafkaDsl.avro(...)` with `ExpressionBuilder`), and pass a `GenericRecord` payload. A plain Java/Kotlin POJO is rejected by `KafkaAvroSerializer`.
+`KafkaDsl.avroSerde(url, type)` gives a `Serde` for a class generated from an Avro schema, or for `GenericRecord`, with nothing else to configure. It looks schemas up and never registers them, so [register the schemas](#register-the-schemas) first. A generated class also has to be [trusted by Avro](#trust-your-generated-classes).
+
+```java
+Serde<Order> orders = avroSerde("http://localhost:9094", Order.class);
+
+kafka("RequestReply")
+    .requestReply()
+    .requestTopic("orders")
+    .replyTopic("orders-reply")
+    .send("key", new Order("42"), String.class, Order.class, orders.serializer(), orders.deserializer())
+    .check(avroBody(orders).transform(order -> order.getId().toString()).is("42"));
+```
+
+To write the serde yourself instead, for example to register schemas from the test, construct a `CachedSchemaRegistryClient`, pass `Serializer<GenericRecord>` and `Deserializer<GenericRecord>` (or use `KafkaDsl.avro(...)` with `ExpressionBuilder`), and pass a `GenericRecord` payload. A plain Java/Kotlin POJO is rejected by `KafkaAvroSerializer`.
 
 ### Java
 
@@ -150,7 +208,7 @@ kafka("RequestReply")
     .replyTopic("ex.java.avrorr.t")
     .send("key", ingredient(), String.class, GenericRecord.class, ser, de)
     .check(
-        avroBody(Serdes.serdeFrom(ser, de))
+        avroBody(avroSerde("http://localhost:9094", GenericRecord.class))
             .transform(record -> record.get("name").toString())
             .is("Cheese"));
 ```

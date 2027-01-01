@@ -4,6 +4,7 @@ import static io.gatling.javaapi.core.CoreDsl.atOnceUsers;
 import static io.gatling.javaapi.core.CoreDsl.global;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
 import static org.galaxio.gatling.kafka.javaapi.KafkaDsl.avroBody;
+import static org.galaxio.gatling.kafka.javaapi.KafkaDsl.avroSerde;
 import static org.galaxio.gatling.kafka.javaapi.KafkaDsl.kafka;
 
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient;
@@ -20,7 +21,6 @@ import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
-import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.common.serialization.Serializer;
 import org.galaxio.gatling.kafka.javaapi.protocol.KafkaProtocolBuilder;
 import org.galaxio.gatling.kafka.javaapi.request.builder.RequestReplyBuilder;
@@ -68,7 +68,8 @@ public class AvroClassWithRequestReplySimulation extends Simulation {
     public static Serializer<GenericRecord> ser = serializer(client);
     public static Deserializer<GenericRecord> de = deserializer(client);
 
-    private static final Serde<GenericRecord> INGREDIENT_SERDE = Serdes.serdeFrom(ser, de);
+    private static final Serde<GenericRecord> INGREDIENT_SERDE =
+            avroSerde(SCHEMA_REGISTRY_URL, GenericRecord.class);
 
     // protocol
     private final KafkaProtocolBuilder kafkaProtocolRRAvro =

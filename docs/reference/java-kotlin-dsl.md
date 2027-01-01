@@ -31,6 +31,12 @@ import org.galaxio.gatling.kafka.javaapi.KafkaDsl.*
 | `avroBody` | `public static CheckBuilder.Find<Object, KafkaProtocolMessage, GenericRecord> avroBody()` | Scala `CheckBuilder.Find` backed by `KafkaChecks.avroSerde()`; `RequestReplyBuilder.check` does not accept it |
 | `avroBody` | `public static <T> io.gatling.javaapi.core.CheckBuilder.Find<T> avroBody(Serde<T> serde)` | `CheckBuilder.Find<T>` with type `KafkaCheckType.Simple`: the reply read with `serde`, for `RequestReplyBuilder.check` |
 
+#### Serde Methods
+
+| Method | Signature | Returns |
+|---|---|---|
+| `avroSerde` | `public static <T extends IndexedRecord> Serde<T> avroSerde(String schemaRegUrl, Class<T> type)` | A `Serde<T>` for a generated class (`SpecificRecord`), read as itself, or for `GenericRecord`. Schemas are looked up and never registered. A generated class has to be [trusted by Avro](../how-to/use-avro-and-schema-registry.md#trust-your-generated-classes) |
+
 #### Expression Builders
 
 Defined in `KafkaDsl` and `org.galaxio.gatling.kafka.javaapi.request.expressions`:

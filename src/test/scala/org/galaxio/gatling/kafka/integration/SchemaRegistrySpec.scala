@@ -10,13 +10,15 @@ import io.gatling.core.session.{Expression, Session}
 import io.netty.channel.DefaultEventLoop
 import org.apache.avro.generic.{GenericData, GenericRecord}
 import org.apache.avro.{Schema, SchemaBuilder}
+import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.serialization.{Serde, Serdes}
-import org.galaxio.gatling.kafka.CapturingAction
 import org.galaxio.gatling.kafka.actions.{KafkaRequestAction, KafkaRequestReplyAction}
 import org.galaxio.gatling.kafka.protocol.KafkaProtocol.KafkaKeyMatcher
 import org.galaxio.gatling.kafka.protocol.{KafkaComponents, KafkaProtocol}
-import org.galaxio.gatling.kafka.request.ConfluentSerdes
 import org.galaxio.gatling.kafka.request.builder.KafkaAttributes
+import org.galaxio.gatling.kafka.request.generated.Order
+import org.galaxio.gatling.kafka.request.{ConfluentSerdes, TrustedAvroClasses}
+import org.galaxio.gatling.kafka.{CapturingAction, KafkaCheck, Predef}
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.containers.{GenericContainer, Network}
 import org.testcontainers.utility.DockerImageName
@@ -110,6 +112,7 @@ class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
       topic: String,
       key: (Expression[K], Serde[K]),
       value: (Expression[V], Serde[V]),
+      checks: List[KafkaCheck] = Nil,
   ) {
     val next = new CapturingAction
 
@@ -129,7 +132,7 @@ class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
       headers = None,
       keySerde = Some(key._2),
       valueSerde = value._2,
-      checks = Nil,
+      checks = checks,
     )
 
     val publish      = new KafkaRequestAction[K, V](components, attributes("publish"), run.coreComponents, next, None)
@@ -157,6 +160,38 @@ class SchemaRegistrySpec extends munit.FunSuite with LifecycleHarness {
         }
         assertEquals(read.size, 2 * Requests)
         assertEquals(read.toSet, (publishedIds ++ asked).map(id => keyOf(id) -> valueOf(id)).toSet)
+      }
+    }
+  }
+
+  test("a generated class is sent and read with the serde of the factory, which registers nothing") {
+    TrustedAvroClasses.generated
+    withContainers { kafka =>
+      withRun(kafka, "generated") { run =>
+        register(s"${run.requestTopic}-value", Order.getClassSchema)
+        val registered          = subjects
+        val serde               = Predef.avroSerde[Order](url)
+        val key                 = "#{id}".el[String]
+        val value               = ((session: Session) => new Order(session("id").as[String]).success): Expression[Order]
+        val askedId: KafkaCheck = {
+          import org.galaxio.gatling.kafka.Predef._
+          avroBody[Order](serde).find.transform(_.getId).is("ask".el[String])
+        }
+        val requesting          =
+          new Requesting(run, run.requestTopic, key -> Serdes.String(), value -> serde, checks = List(askedId))
+
+        assertEquals(requesting.publish.sendRequest(sessionOf("publish")), ().success)
+        assertEquals(requesting.requestReply.sendRequest(sessionOf("ask")), ().success)
+        awaitUntil("both requests are reported", 30.seconds)(requesting.next.sessions.size == 2)
+
+        assertEquals(run.responses("ask").map(_.status), Vector[Status](OK))
+        val read = published(run.bootstrap, run.requestTopic).map { case (_, bytes) =>
+          serde.deserializer().deserialize(run.requestTopic, bytes).getId
+        }
+        assertEquals(read.toSet, Set("publish", "ask"))
+
+        intercept[SerializationException](serde.serializer().serialize(s"${run.requestTopic}-unknown", new Order("x")))
+        assertEquals(subjects, registered)
       }
     }
   }

@@ -44,9 +44,15 @@ Resolve common failures observed when running `gatling-kafka-plugin` load tests.
 
 **Fix**:
 - Register the schema under the subject the error names: `<topic>-key` for a key, `<topic>-value` for a value. The commands are in [How to test Kafka topics with Avro and Confluent Schema Registry](use-avro-and-schema-registry.md#register-the-schemas).
-- If the error says `Schema not found; error code: 40403`, the subject exists but holds another schema. Register the version the simulation sends.
+- If the error says `Schema not found; error code: 40403`, the subject exists but holds another schema. Register the version the simulation sends; for a generated class, [exactly its class schema](use-avro-and-schema-registry.md#register-the-schemas).
 - If it started after an upgrade to `2.3.0` and names `<topic>-key`, the key's schema is registered under `<topic>-value` only. See [Migration Guide Reference](../reference/migration.md#schema-of-an-avro-key-is-looked-up-under-topic-key).
 - To make a run fail when requests are not sent, assert the number of requests, for example `details("<name>").allRequests.count.is(1000L)`.
+
+## A generated class fails with `This class is not trusted`
+
+**Symptom**: `SecurityException: Forbidden <class>! This class is not trusted to be included in Avro schemas`.
+
+**Fix**: Name the package of the class in `org.apache.avro.SERIALIZABLE_PACKAGES`, as in [Trust your generated classes](use-avro-and-schema-registry.md#trust-your-generated-classes).
 
 ## `NoClassDefFoundError` when sending or checking Avro
 

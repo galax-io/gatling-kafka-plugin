@@ -10,6 +10,8 @@ import io.gatling.core.check.CheckMaterializer;
 import io.gatling.core.session.Session;
 
 import org.apache.avro.generic.GenericRecord;
+import org.apache.avro.generic.IndexedRecord;
+import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
@@ -31,6 +33,7 @@ import org.galaxio.gatling.kafka.javaapi.request.expressions.Builders.ShortExpre
 import org.galaxio.gatling.kafka.javaapi.request.expressions.Builders.StringExpressionBuilder;
 import org.galaxio.gatling.kafka.javaapi.request.expressions.ExpressionBuilder;
 import org.galaxio.gatling.kafka.javaapi.request.expressions.JExpression;
+import org.galaxio.gatling.kafka.request.ConfluentSerdes$;
 import org.galaxio.gatling.kafka.request.KafkaProtocolMessage;
 
 import scala.Function1;
@@ -319,5 +322,21 @@ public final class KafkaDsl {
                 KafkaCheckType.Simple,
                 Object.class,
                 Function.identity());
+    }
+
+    /**
+     * A serde for Avro records whose schema is already registered in the Schema Registry at {@code
+     * schemaRegUrl}: a generated class is read as itself, {@code GenericRecord.class} as a generic
+     * record. Nothing is registered, and the serde needs no {@code configure}.
+     *
+     * @param schemaRegUrl comma-separated Schema Registry base URLs
+     * @param type the class of the records
+     * @param <T> the type of the records
+     * @deprecated Will be replaced in gatling-kafka-plugin 3.0.0 by a new immutable API.
+     */
+    @Deprecated(since = "2.3.0", forRemoval = true)
+    public static <T extends IndexedRecord> Serde<T> avroSerde(String schemaRegUrl, Class<T> type) {
+        return ConfluentSerdes$.MODULE$.registrySerde(
+                schemaRegUrl, SpecificRecord.class.isAssignableFrom(type));
     }
 }

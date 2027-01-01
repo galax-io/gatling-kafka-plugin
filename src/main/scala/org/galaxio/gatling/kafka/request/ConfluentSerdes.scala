@@ -1,7 +1,12 @@
 package org.galaxio.gatling.kafka.request
 
 import io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient
-import io.confluent.kafka.serializers.{AbstractKafkaSchemaSerDeConfig, KafkaAvroDeserializer, KafkaAvroSerializer}
+import io.confluent.kafka.serializers.{
+  AbstractKafkaSchemaSerDeConfig,
+  KafkaAvroDeserializer,
+  KafkaAvroDeserializerConfig,
+  KafkaAvroSerializer,
+}
 import io.confluent.kafka.streams.serdes.avro.GenericAvroSerde
 import org.apache.avro.generic.GenericRecord
 import org.apache.kafka.common.serialization.{Deserializer, Serde, Serializer}
@@ -50,15 +55,27 @@ object ConfluentSerdes {
     * @param schemaRegUrl
     *   comma-separated Schema Registry base URLs; spaces around them are ignored
     */
-  def schemaRegistrySerde[T](schemaRegUrl: String): Serde[T] = new KeyAwareSerde[T] {
+  def schemaRegistrySerde[T](schemaRegUrl: String): Serde[T] = registrySerde[T](schemaRegUrl, specificRecords = false)
+
+  /** [[schemaRegistrySerde]] that, with `specificRecords`, reads a record as the class generated from its schema. */
+  private[kafka] def registrySerde[T](schemaRegUrl: String, specificRecords: Boolean): Serde[T] = new KeyAwareSerde[T] {
     private val urls: List[String] = schemaRegUrl.split(',').toList.map(_.trim).filter(_.nonEmpty)
 
     private lazy val client: CachedSchemaRegistryClient = new CachedSchemaRegistryClient(urls.asJava, 16)
 
     private lazy val forKeys: Serializer[T]      = avroSerializer(isKey = true)
     private lazy val forValues: Serializer[T]    = avroSerializer(isKey = false)
-    private lazy val forReading: Deserializer[T] =
-      new KafkaAvroDeserializer(client).asInstanceOf[Deserializer[T]] // scalafix:ok DisableSyntax.asInstanceOf
+    private lazy val forReading: Deserializer[T] = {
+      val avro =
+        if (specificRecords) {
+          val settings = Map[String, Any](
+            AbstractKafkaSchemaSerDeConfig.SCHEMA_REGISTRY_URL_CONFIG -> urls.mkString(","),
+            KafkaAvroDeserializerConfig.SPECIFIC_AVRO_READER_CONFIG   -> true,
+          )
+          new KafkaAvroDeserializer(client, settings.asJava)
+        } else new KafkaAvroDeserializer(client)
+      avro.asInstanceOf[Deserializer[T]] // scalafix:ok DisableSyntax.asInstanceOf
+    }
 
     private def avroSerializer(isKey: Boolean): Serializer[T] = {
       val settings = Map(
