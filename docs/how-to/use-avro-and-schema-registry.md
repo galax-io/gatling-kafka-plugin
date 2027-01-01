@@ -145,8 +145,27 @@ See the complete runnable examples in [Scala Avro4s](../../examples/scala/src/te
 
 ## Download schemas with sbt
 
-If you manage Avro schemas with [sbt-schema-registry-plugin](https://github.com/galax-io/sbt-schema-registry-plugin):
+If you manage Avro schemas with [sbt-schema-registry-plugin](https://github.com/galax-io/sbt-schema-registry-plugin), version 2 runs on sbt 2.
+
+Add it to `project/plugins.sbt`:
+
+```scala
+resolvers += "Confluent" at "https://packages.confluent.io/maven/"
+
+addSbtPlugin("org.galaxio" % "sbt-schema-registry-plugin" % "2.0.0")
+```
+
+Name the registry and the subjects in `build.sbt`:
+
+```scala
+schemaRegistryUrls     := Seq("http://localhost:9094")
+schemaRegistrySubjects := Seq(RegistrySubject.latest("orders-value"))
+```
+
+Download them:
 
 ```bash
 sbt schemaRegistryDownload
 ```
+
+The files are written under `target`, in a `schemas` folder. On sbt 1, stay on [version 1.13.0](https://github.com/galax-io/sbt-schema-registry-plugin/tree/release/1.13.0).
